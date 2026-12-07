@@ -1,0 +1,204 @@
+from pydantic import BaseModel, Field, field_validator
+from typing import Literal
+
+
+# ==========================================
+# CLIENT REQUEST VALIDATION
+# ==========================================
+
+class BriefRequest(BaseModel):
+    request_text: str = Field(
+        min_length=20,
+        max_length=12000
+    )
+
+    @field_validator("request_text")
+    @classmethod
+    def validate_request_text(cls, value):
+
+        text = value.strip()
+
+        if not text:
+            raise ValueError("Project request cannot be empty.")
+
+        if len(text) < 20:
+            raise ValueError(
+                "Project request must contain at least 20 meaningful characters."
+            )
+
+        if not any(char.isalpha() for char in text):
+            raise ValueError(
+                "Please describe your project using meaningful words."
+            )
+
+        meaningful_chars = [
+            char.lower() for char in text if char.isalnum()
+        ]
+
+        if len(meaningful_chars) >= 20 and len(set(meaningful_chars)) <= 2:
+            raise ValueError(
+                "Your request does not appear to contain meaningful "
+                "project requirements. Please describe your project."
+            )
+
+        return value
+
+
+# ==========================================
+# BUSINESS OBJECTIVES
+# ==========================================
+
+class BusinessObjective(BaseModel):
+    text: str
+    evidence: str
+    priority: Literal["high", "medium", "low"] = "medium"
+
+
+# ==========================================
+# CONFIRMED REQUIREMENTS
+# ==========================================
+
+class RequirementItem(BaseModel):
+    text: str
+    evidence: str
+    priority: Literal["high", "medium", "low"] = "medium"
+
+
+# ==========================================
+# UNCLEAR WORDING
+# ==========================================
+
+class UnclearItem(BaseModel):
+    phrase: str
+    evidence: str
+    why_unclear: str
+
+
+# ==========================================
+# MISSING INFORMATION
+# ==========================================
+
+class MissingInformation(BaseModel):
+    topic: str
+    why_needed: str
+    priority: Literal["high", "medium", "low"] = "medium"
+
+
+# ==========================================
+# PENDING DECISIONS
+# ==========================================
+
+class PendingDecision(BaseModel):
+    topic: str
+    why_needed: str
+    options: list[str] = Field(default_factory=list)
+
+
+# ==========================================
+# CONTRADICTIONS
+# ==========================================
+
+class Contradiction(BaseModel):
+    requirement_1: str
+    evidence_1: str
+    requirement_2: str
+    evidence_2: str
+    explanation: str
+
+
+# ==========================================
+# FEASIBILITY RISKS
+# ==========================================
+
+class FeasibilityRisk(BaseModel):
+    category: Literal[
+        "budget",
+        "timeline",
+        "technical",
+        "resources",
+        "other"
+    ]
+
+    risk: str
+    explanation: str
+    evidence: list[str] = Field(default_factory=list)
+
+
+# ==========================================
+# DELIVERABLES CHECKLIST
+# ==========================================
+
+class DeliverableItem(BaseModel):
+    title: str
+    description: str
+
+    classification: Literal[
+        "explicitly_requested",
+        "ai_suggestion"
+    ]
+
+
+# ==========================================
+# OPTIONAL AI RECOMMENDATIONS
+# ==========================================
+
+class OptionalRecommendation(BaseModel):
+    title: str
+    reason: str
+    potential_benefit: str
+
+
+# ==========================================
+# CLIENT QUESTIONS
+# ==========================================
+
+class ClientQuestion(BaseModel):
+    question: str
+    reason: str
+    related_to: str
+
+    priority: Literal[
+        "high",
+        "medium",
+        "low"
+    ] = "medium"
+
+
+# ==========================================
+# COMPLETE PROJECT BRIEF
+# ==========================================
+
+class ProjectBrief(BaseModel):
+
+    project_title: str
+    summary: str
+
+    business_objectives: list[BusinessObjective] = Field(
+        default_factory=list
+    )
+
+    confirmed_requirements: list[RequirementItem]
+
+    unclear_wording: list[UnclearItem]
+
+    missing_information: list[MissingInformation]
+
+    pending_decisions: list[PendingDecision]
+
+    contradictions: list[Contradiction] = Field(
+        default_factory=list
+    )
+
+    feasibility_risks: list[FeasibilityRisk] = Field(
+        default_factory=list
+    )
+
+    original_request: str
+
+    deliverables_checklist: list[DeliverableItem]
+
+    optional_recommendations: list[OptionalRecommendation] = Field(
+        default_factory=list
+    )
+
+    client_questions: list[ClientQuestion]

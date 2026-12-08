@@ -543,6 +543,7 @@ def evidence_is_grounded(evidence: str, source: str) -> bool:
     prefixes = [
         ["customers", "can"],
         ["users", "can"],
+        ["customers", "should", "be", "able", "to"],
         ["the", "platform", "should"],
         ["the", "system", "should"],
         ["the", "website", "should"],

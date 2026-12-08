@@ -435,17 +435,74 @@ For feasibility risks, cite the relevant original statements.
 
 STRICT EVIDENCE QUOTATION RULES:
 
-1. Evidence must be copied directly from the original request.
-2. Never rewrite evidence in your own words.
-3. Never add introductory phrases such as
+These rules are mandatory for EVERY evidence field.
+
+1. Evidence MUST be an exact, continuous quotation
+   copied from the original client request.
+
+2. Evidence must preserve the original word order.
+   Never skip words, combine separate passages,
+   or construct a new sentence from scattered words.
+
+3. Never paraphrase, summarize, simplify, or rewrite
+   evidence.
+
+4. Never add introductory phrases such as:
    "Customers can", "Users should", or
    "The platform provides" unless those exact words
    appear in the original request.
-4. Preserve the original wording and relevant punctuation.
-5. For short requirements, quote the shortest complete
-   passage that directly supports the requirement.
-6. Verify that every evidence value can be found
-   in the original request.
+
+5. Evidence may contain a complete original sentence
+   even when only one part of that sentence supports
+   the requirement.
+
+6. When a requirement describes only part of a longer
+   sentence, quote the complete sentence if necessary.
+   Do not remove words from the middle of the sentence.
+
+7. Preserve original wording, word order, and relevant
+   punctuation.
+
+8. For unclear wording, quote the exact ambiguous phrase
+   and provide a continuous original passage as evidence.
+
+9. For contradictions, provide separate continuous
+   quotations supporting each conflicting instruction.
+
+10. For feasibility risks, quote the original statement
+    supporting the risk. Never invent evidence based
+    on your own assessment.
+
+11. Before returning JSON, verify that every evidence
+    quotation appears as a continuous passage in the
+    original client request.
+
+12. If no supporting quotation exists, do not generate
+    that item.
+
+IMPORTANT EXAMPLE:
+
+Original request:
+"Students should be able to register, log in, access
+course materials, and take online assessments."
+
+Requirement:
+"Students should be able to log in."
+
+CORRECT evidence:
+"Students should be able to register, log in, access
+course materials, and take online assessments."
+
+INCORRECT evidence:
+"Students should be able to log in."
+
+Reason:
+The incorrect evidence skips the word "register"
+from the original sentence. Do not construct shortened
+quotations by removing words from the original passage.
+
+The requirement description may be concise.
+The evidence must remain an exact original quotation.
 
 ---------------------------------------------------------
 14. SUMMARY

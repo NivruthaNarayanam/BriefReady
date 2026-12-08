@@ -1,3 +1,4 @@
+
 import os
 from dotenv import load_dotenv
 
@@ -19,7 +20,10 @@ app = FastAPI(
 )
 
 
-# Allow React frontend to communicate with backend
+# =========================================================
+# CORS CONFIGURATION
+# =========================================================
+
 frontend_url = os.getenv("FRONTEND_URL")
 
 allowed_origins = [
@@ -29,9 +33,27 @@ allowed_origins = [
 
 if frontend_url:
     frontend_url = frontend_url.rstrip("/")
+
     if frontend_url not in allowed_origins:
         allowed_origins.append(frontend_url)
 
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=allowed_origins,
+
+    # Allow Vercel-generated deployment URLs
+    allow_origin_regex=r"https://briefready-[a-z0-9]+-nivruthanarayanams-projects\.vercel\.app",
+
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+
+# =========================================================
+# ROOT ENDPOINT
+# =========================================================
 
 @app.get("/")
 async def root():
@@ -41,6 +63,10 @@ async def root():
     }
 
 
+# =========================================================
+# HEALTH CHECK
+# =========================================================
+
 @app.get("/health")
 async def health_check():
     return {
@@ -48,6 +74,10 @@ async def health_check():
         "application": "BriefReady"
     }
 
+
+# =========================================================
+# GEMINI CONNECTION TEST
+# =========================================================
 
 @app.get("/test-gemini")
 async def test_gemini():
@@ -84,6 +114,9 @@ async def test_gemini():
         )
 
 
+# =========================================================
+# GENERATE PROJECT BRIEF
+# =========================================================
 
 @app.post("/generate-brief", response_model=ProjectBrief)
 def generate_brief(request: BriefRequest):
@@ -102,6 +135,7 @@ def generate_brief(request: BriefRequest):
                 "message": "The generated brief could not pass validation. Please try again."
             }
         )
+
     except RuntimeError as error:
         root_cause = error.__cause__
 
@@ -127,6 +161,3 @@ def generate_brief(request: BriefRequest):
                 "message": "Something went wrong while generating your brief. Please try again."
             }
         )
-         
-
-

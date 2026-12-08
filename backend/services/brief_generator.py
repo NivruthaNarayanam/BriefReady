@@ -259,6 +259,16 @@ IMPORTANT: DISTINGUISH FLEXIBLE TIMELINES.
 
 This is a preferred timeline with a fallback,
 not automatically a contradiction.
+Distinguish genuine contradictions from deliberate revisions.
+
+A later statement may explicitly replace an earlier decision.
+Do not flag a clearly finalized revision as a contradiction.
+
+Do not assume that a later statement automatically overrides
+an earlier one. Consider the wording and context.
+
+Only flag mutually incompatible instructions that remain
+unresolved for the same workflow and project scope.
 
 IMPORTANT: DISTINGUISH REVISED DECISIONS.
 
@@ -952,6 +962,19 @@ def detect_refund_contradiction(request_text):
     for sentence in sentences:
 
         lower_sentence = sentence.lower()
+                # Do not flag an explicitly finalized revision.
+        resolved_revision_patterns = [
+            r"\bwe (?:have )?(?:now )?decided\b",
+            r"\bthe final decision is\b",
+            r"\bwe (?:have )?finalized\b",
+            r"\bwe (?:are|'re) going with\b",
+        ]
+
+        if any(
+            re.search(pattern, lower_sentence)
+            for pattern in resolved_revision_patterns
+        ):
+            continue
 
         # Check for automatic refund processing.
         if not (

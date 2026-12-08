@@ -2,7 +2,6 @@ import os
 import json
 import time
 import re
-from difflib import SequenceMatcher
 
 from dotenv import load_dotenv
 from google import genai
@@ -17,22 +16,24 @@ from models import ProjectBrief
 # =========================================================
 
 load_dotenv()
+# Gemini configuration
+API_KEY = (os.getenv("GEMINI_API_KEY") or "").strip()
 
-API_KEY = os.getenv("GEMINI_API_KEY")
+MODEL = (
+    os.getenv("GEMINI_MODEL") or "gemini-3.5-flash-lite"
+).strip()
 
-MODEL = os.getenv(
-    "GEMINI_MODEL",
-    "gemini-3.5-flash-lite"
-)
+FALLBACK_MODEL = (
+    os.getenv("GEMINI_FALLBACK_MODEL") or ""
+).strip()
 
-FALLBACK_MODEL = os.getenv("GEMINI_FALLBACK_MODEL")
 
-GROQ_API_KEY = os.getenv("GROQ_API_KEY")
+# Groq configuration
+GROQ_API_KEY = (os.getenv("GROQ_API_KEY") or "").strip()
 
-GROQ_MODEL = os.getenv(
-    "GROQ_MODEL",
-    "openai/gpt-oss-20b"
-)
+GROQ_MODEL = (
+    os.getenv("GROQ_MODEL") or "openai/gpt-oss-20b"
+).strip()
 
 if not API_KEY:
     raise ValueError("Gemini API key not found.")
@@ -213,20 +214,11 @@ Do not imply AI-generated alternatives were approved.
 Identify genuinely incompatible instructions affecting
 the same feature, workflow, release, or project constraint.
 
-Examples:
-
-"Appointments must be confirmed automatically."
-
-"But reception staff must approve appointments before
-confirmation."
-
-These are conflicting workflows.
-
 For every genuine contradiction:
 
 1. Record both conflicting requirements.
 2. Preserve exact evidence for both.
-3. Explain why they conflict.
+3. Explain briefly why they conflict.
 4. Add a corresponding pending decision.
 5. Ask the client which approach should take precedence.
 6. Exclude both unresolved alternatives from
@@ -234,16 +226,13 @@ For every genuine contradiction:
 
 Do not silently select one alternative.
 
-IMPORTANT: DISTINGUISH PHASED SCOPE.
+DISTINGUISH PHASED SCOPE:
 
 Example:
-
 "Support Android and iOS eventually, but launch
 Android first."
 
-This is not automatically a contradiction.
-
-It describes a phased release.
+This describes a phased release, not a contradiction.
 
 Pay attention to:
 - Initially.
@@ -253,31 +242,31 @@ Pay attention to:
 - After launch.
 - For now.
 
-IMPORTANT: DISTINGUISH FLEXIBLE TIMELINES.
+DISTINGUISH FLEXIBLE TIMELINES:
 
 "Preferably six weeks, but eight weeks is acceptable."
 
 This is a preferred timeline with a fallback,
 not automatically a contradiction.
-Distinguish genuine contradictions from deliberate revisions.
 
-A later statement may explicitly replace an earlier decision.
+DISTINGUISH REVISED DECISIONS:
+
+A later statement may explicitly replace an earlier
+decision.
+
 Do not flag a clearly finalized revision as a contradiction.
 
-Do not assume that a later statement automatically overrides
-an earlier one. Consider the wording and context.
+Do not assume a later statement automatically overrides
+an earlier one.
+
+A preference expressed by another stakeholder does not
+automatically resolve an existing conflict.
+
+Consider the wording, context, and whether the decision
+has actually been finalized.
 
 Only flag mutually incompatible instructions that remain
 unresolved for the same workflow and project scope.
-
-IMPORTANT: DISTINGUISH REVISED DECISIONS.
-
-A later statement may represent a finalized revision.
-Do not flag it as a contradiction if the client clearly
-establishes that it replaces the earlier instruction.
-
-However, do not assume a preference expressed by
-another stakeholder automatically resolves a conflict.
 
 ---------------------------------------------------------
 7. FEASIBILITY RISKS
@@ -428,9 +417,6 @@ Maintain consistency across all sections.
 - Do not duplicate issues unnecessarily.
 - Do not invent content to fill empty sections.
 
-Before returning the brief, check all classifications
-for consistency.
-
 EVIDENCE REQUIREMENTS:
 
 Every evidence field must quote the original request
@@ -446,24 +432,20 @@ For contradictions, provide separate evidence for both sides.
 For unclear wording, preserve the exact ambiguous phrase.
 
 For feasibility risks, cite the relevant original statements.
+
 STRICT EVIDENCE QUOTATION RULES:
 
 1. Evidence must be copied directly from the original request.
-
 2. Never rewrite evidence in your own words.
-
 3. Never add introductory phrases such as
    "Customers can", "Users should", or
    "The platform provides" unless those exact words
    appear in the original request.
-
 4. Preserve the original wording and relevant punctuation.
-
 5. For short requirements, quote the shortest complete
    passage that directly supports the requirement.
-
-6. Before returning JSON, verify that every evidence
-   value can be found in the original request.
+6. Verify that every evidence value can be found
+   in the original request.
 
 ---------------------------------------------------------
 14. SUMMARY
@@ -479,35 +461,39 @@ Write a concise project summary covering:
 Do not present unresolved decisions as finalized.
 
 ---------------------------------------------------------
-OUTPUT
+15. OUTPUT EFFICIENCY
 ---------------------------------------------------------
 
-Return a valid JSON object matching the supplied
-ProjectBrief schema exactly.
+Generate concise, complete JSON.
 
-Required top-level fields:
+- Keep the summary to 2-3 sentences.
+- Keep requirement descriptions concise.
+- Avoid repeating information across sections.
+- Keep explanations specific and brief.
+- Use empty arrays when no valid entries exist.
+- Include only useful recommendations and questions.
+- Preserve all required fields and supporting evidence.
+- Never omit a section to reduce response length.
+- Never sacrifice accuracy for brevity.
 
-project_title
-summary
-business_objectives
-confirmed_requirements
-unclear_wording
-missing_information
-pending_decisions
-contradictions
-feasibility_risks
-original_request
-deliverables_checklist
-optional_recommendations
-client_questions
+---------------------------------------------------------
+FINAL OUTPUT REQUIREMENTS
+---------------------------------------------------------
 
-Follow the exact nested field names and data types.
+Return one complete JSON object matching the
+ProjectBrief response schema.
 
-Return empty lists for categories without valid entries.
+Include every required field.
 
-Do not add extra fields.
+Use the correct data types for all fields.
 
-Return JSON only.
+Use empty arrays when a section has no valid entries.
+
+Do not include Markdown formatting or code fences.
+
+Do not include explanations outside the JSON object.
+
+Return valid JSON only.
 """
 
 
@@ -523,6 +509,7 @@ def normalize_text(text):
         " ",
         str(text).lower()
     ).split()
+
 
 def evidence_is_grounded(evidence: str, source: str) -> bool:
     """
@@ -581,6 +568,8 @@ def evidence_is_grounded(evidence: str, source: str) -> bool:
                 return True
 
     return False
+
+
 def validate_brief_evidence(
     brief: ProjectBrief,
     original_request: str
@@ -614,7 +603,6 @@ def validate_brief_evidence(
     # Unclear wording
     for item in brief.unclear_wording:
 
-        # The ambiguous phrase must appear in the original request.
         if not evidence_is_grounded(
             item.phrase,
             original_request
@@ -623,7 +611,6 @@ def validate_brief_evidence(
                 f"Invalid unclear phrase: {item.phrase}"
             )
 
-        # Supporting evidence must be grounded.
         if not evidence_is_grounded(
             item.evidence,
             original_request
@@ -632,7 +619,6 @@ def validate_brief_evidence(
                 f"Invalid evidence for unclear wording: {item.phrase}"
             )
 
-        # Evidence must also support the actual unclear phrase.
         if not evidence_is_grounded(
             item.phrase,
             item.evidence
@@ -693,6 +679,8 @@ def validate_brief_evidence(
         )
 
     return brief
+
+
 # =========================================================
 # API ERROR CLASSIFICATION
 # =========================================================
@@ -919,8 +907,7 @@ def generate_with_groq(prompt):
 
                 temperature=0.2,
 
-                # Reduced to fit the Groq TPM allowance.
-                max_completion_tokens=2500,
+                max_completion_tokens=4000,
 
                 reasoning_effort="low",
             )
@@ -936,7 +923,6 @@ def generate_with_groq(prompt):
 
         except Exception as error:
 
-            # Do not retry token-limit or invalid-request errors.
             if not is_temporary_api_error(error):
                 raise
 
@@ -951,6 +937,12 @@ def generate_with_groq(prompt):
             )
 
             time.sleep(wait_time)
+
+
+# =========================================================
+# REFUND CONTRADICTION DETECTION
+# =========================================================
+
 def detect_refund_contradiction(request_text):
     """
     Detect conflicting refund instructions involving
@@ -962,7 +954,8 @@ def detect_refund_contradiction(request_text):
     for sentence in sentences:
 
         lower_sentence = sentence.lower()
-                # Do not flag an explicitly finalized revision.
+
+        # Do not flag an explicitly finalized revision.
         resolved_revision_patterns = [
             r"\bwe (?:have )?(?:now )?decided\b",
             r"\bthe final decision is\b",
@@ -1024,6 +1017,7 @@ def detect_refund_contradiction(request_text):
         }
 
     return None
+
 
 # =========================================================
 # RESPONSE PARSING AND VALIDATION
@@ -1106,6 +1100,7 @@ def parse_and_validate_response(
         raise ValueError(
             f"{provider_name} returned invalid JSON."
         ) from error
+
 
 # =========================================================
 # MAIN PROJECT BRIEF GENERATION

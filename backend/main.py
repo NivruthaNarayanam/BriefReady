@@ -105,15 +105,18 @@ def generate_brief(request: BriefRequest):
                 "message": "The generated brief could not pass validation. Please try again."
             }
         )
-
     except RuntimeError as error:
+        root_cause = error.__cause__
+
         print("BRIEF GENERATION ERROR:", repr(error))
+        print("ROOT CAUSE:", repr(root_cause))
 
         raise HTTPException(
             status_code=503,
             detail={
                 "error": "AI_SERVICE_UNAVAILABLE",
-                "message": "Our AI service is temporarily unavailable. Please try again in a few moments."
+                "message": "Our AI service is temporarily unavailable.",
+                "debug_error": str(root_cause) if root_cause else "Unknown error"
             }
         )
 
@@ -127,3 +130,6 @@ def generate_brief(request: BriefRequest):
                 "message": "Something went wrong while generating your brief. Please try again."
             }
         )
+         
+
+

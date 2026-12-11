@@ -202,3 +202,64 @@ class ProjectBrief(BaseModel):
     )
 
     client_questions: list[ClientQuestion]
+# ==========================================
+# SCOPE CHANGE DETECTION
+# ==========================================
+
+class ScopeChangeItem(BaseModel):
+
+    original_requirement: str | None = None
+    updated_requirement: str | None = None
+
+    evidence: list[str] = Field(
+        default_factory=list
+    )
+
+    explanation: str
+
+
+class ScopeChangeAnalysis(BaseModel):
+
+    added: list[ScopeChangeItem] = Field(
+        default_factory=list
+    )
+
+    modified: list[ScopeChangeItem] = Field(
+        default_factory=list
+    )
+
+    explicitly_removed: list[ScopeChangeItem] = Field(
+        default_factory=list
+    )
+
+    unchanged: list[ScopeChangeItem] = Field(
+        default_factory=list
+    )
+
+
+class ScopeChangeRequest(BaseModel):
+
+    original_request: str = Field(
+        min_length=20,
+        max_length=12000
+    )
+
+    original_brief: ProjectBrief
+
+    updated_request: str = Field(
+        min_length=20,
+        max_length=12000
+    )
+
+    @field_validator("original_request", "updated_request")
+    @classmethod
+    def validate_scope_request(cls, value):
+
+        text = value.strip()
+
+        if not text or not any(char.isalpha() for char in text):
+            raise ValueError(
+                "Please provide a meaningful project request."
+            )
+
+        return value    

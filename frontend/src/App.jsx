@@ -37,6 +37,183 @@ function App() {
   const [error, setError] = useState("");
   const [copied, setCopied] = useState(false);
   const [activeStep, setActiveStep] = useState(0);
+  // Scope Change Detection
+const [originalRequest, setOriginalRequest] = useState("");
+const [originalBrief, setOriginalBrief] = useState(null);
+const [updatedRequest, setUpdatedRequest] = useState("");
+const [scopeAnalysis, setScopeAnalysis] = useState(null);
+const [scopeLoading, setScopeLoading] = useState(false);
+const [scopeError, setScopeError] = useState("");
+const [scopeCorrections, setScopeCorrections] = useState({});
+const [manualScopeChanges, setManualScopeChanges] = useState([]);
+const [manualChangeForm, setManualChangeForm] = useState({
+  category: "added",
+  original_requirement: "",
+  updated_requirement: "",
+  explanation: "",
+});
+// Reviewed Scope Report
+const [reviewedReport, setReviewedReport] = useState(null);
+const [reviewLoading, setReviewLoading] = useState(false);
+const [reviewError, setReviewError] = useState("");
+
+// Scope Impact Analysis
+const [impactAnalysis, setImpactAnalysis] = useState(null);
+const [impactLoading, setImpactLoading] = useState(false);
+const [impactError, setImpactError] = useState("");
+const [updatedBriefResult, setUpdatedBriefResult] = useState(null);
+const [updatedBriefLoading, setUpdatedBriefLoading] = useState(false);
+const [updatedBriefError, setUpdatedBriefError] = useState("");
+// Client Response Integration
+const [clientAnswers, setClientAnswers] = useState({});
+const [clientResponseLoading, setClientResponseLoading] = useState(false);
+const [clientResponseError, setClientResponseError] = useState("");
+const [clientResponseOutcomes, setClientResponseOutcomes] = useState([]);
+// Acceptance Criteria Generation
+const [acceptanceCriteria, setAcceptanceCriteria] = useState([]);
+const [acceptanceCriteriaLoading, setAcceptanceCriteriaLoading] = useState(false);
+const [acceptanceCriteriaError, setAcceptanceCriteriaError] = useState("");
+// REQUEST HISTORY
+const [requestHistory, setRequestHistory] = useState(() => {
+  try {
+    return JSON.parse(
+      localStorage.getItem("briefready_history") || "[]"
+    );
+  } catch {
+    return [];
+  }
+});
+
+const [showHistory, setShowHistory] = useState(false);
+// ========================================
+// CLIENT RESPONSE INTEGRATION
+// ========================================
+
+const integrateClientResponses = async () => {
+  if (!brief) {
+    setClientResponseError("Please generate a project brief first.");
+    return;
+  }
+
+  const responses = (brief.client_questions || [])
+    .map((item, index) => ({
+      question: item.question,
+      answer: (clientAnswers[index] || "").trim(),
+    }))
+    .filter((item) => item.answer.length > 0);
+
+  if (responses.length === 0) {
+    setClientResponseError(
+      "Please enter at least one client response."
+    );
+    return;
+  }
+
+  setClientResponseLoading(true);
+  setClientResponseError("");
+  setClientResponseOutcomes([]);
+
+  try {
+    const response = await fetch(
+      `${import.meta.env.VITE_API_URL}/integrate-client-responses`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          project_brief: brief,
+          responses,
+        }),
+      }
+    );
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      const message =
+        typeof data.detail === "string"
+          ? data.detail
+          : data.detail?.message ||
+            "Unable to integrate client responses. Please try again.";
+
+      throw new Error(message);
+    }
+
+    setBrief(data.updated_brief);
+    setClientResponseOutcomes(data.response_outcomes);
+
+  } catch (err) {
+    if (err instanceof TypeError) {
+      setClientResponseError(
+        "Unable to connect to BriefReady. Please check whether the backend is running."
+      );
+    } else {
+      setClientResponseError(err.message);
+    }
+  } finally {
+    setClientResponseLoading(false);
+  }
+};
+const generateAcceptanceCriteria = async () => {
+  if (!brief) {
+    setAcceptanceCriteriaError(
+      "Please generate a project brief first."
+    );
+    return;
+  }
+
+  if (!brief.confirmed_requirements?.length) {
+    setAcceptanceCriteriaError(
+      "There are no confirmed requirements to generate acceptance criteria for."
+    );
+    return;
+  }
+
+  setAcceptanceCriteriaLoading(true);
+  setAcceptanceCriteriaError("");
+  setAcceptanceCriteria([]);
+
+  try {
+    const response = await fetch(
+      `${import.meta.env.VITE_API_URL}/generate-acceptance-criteria`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          project_brief: brief,
+        }),
+      }
+    );
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      const message =
+        typeof data.detail === "string"
+          ? data.detail
+          : data.detail?.message ||
+            "Unable to generate acceptance criteria. Please try again.";
+
+      throw new Error(message);
+    }
+
+    setAcceptanceCriteria(data.acceptance_criteria || []);
+
+  } catch (err) {
+    if (err instanceof TypeError) {
+      setAcceptanceCriteriaError(
+        "Unable to connect to BriefReady. Please check whether the backend is running."
+      );
+    } else {
+      setAcceptanceCriteriaError(err.message);
+    }
+  } finally {
+    setAcceptanceCriteriaLoading(false);
+  }
+};
 
 
   // ========================================
@@ -129,7 +306,31 @@ function App() {
       }
 
       setBrief(data);
+      setOriginalRequest(trimmedRequest);
+setOriginalBrief(JSON.parse(JSON.stringify(data)));
+// Save generated request to local history
+const historyItem = {
+  id: Date.now(),
+  request: trimmedRequest,
+  brief: data,
+  createdAt: new Date().toISOString(),
+};
+
+setRequestHistory((previousHistory) => {
+  const updatedHistory = [
+    historyItem,
+    ...previousHistory,
+  ];
+
+  localStorage.setItem(
+    "briefready_history",
+    JSON.stringify(updatedHistory)
+  );
+
+  return updatedHistory;
+});
       setActiveStep(0);
+      
 
       setTimeout(() => {
         document.getElementById("results")?.scrollIntoView({
@@ -150,6 +351,335 @@ function App() {
       setLoading(false);
     }
   };
+ // ========================================
+// DETECT SCOPE CHANGES
+// ========================================
+
+const compareScopeChanges = async () => {
+  const trimmedUpdatedRequest = updatedRequest.trim();
+
+  if (!originalRequest || !originalBrief) {
+    setScopeError(
+      "Original project brief is unavailable. Please generate a brief first."
+    );
+    return;
+  }
+
+  if (!trimmedUpdatedRequest) {
+    setScopeError("Please enter the updated client request.");
+    return;
+  }
+
+  if (trimmedUpdatedRequest.length < 20) {
+    setScopeError("Please provide at least 20 characters.");
+    return;
+  }
+
+  if (trimmedUpdatedRequest.length > 12000) {
+    setScopeError(
+      "The updated request cannot exceed 12,000 characters."
+    );
+    return;
+  }
+
+  setScopeLoading(true);
+  setScopeError("");
+
+  // Clear previous analysis and review results.
+  setScopeAnalysis(null);
+  setScopeCorrections({});
+  setManualScopeChanges([]);
+  setReviewedReport(null);
+  setReviewError("");
+  setImpactAnalysis(null);
+  setImpactError("");
+
+  try {
+    const response = await fetch(
+      `${import.meta.env.VITE_API_URL}/detect-scope-changes`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          original_request: originalRequest,
+          original_brief: originalBrief,
+          updated_request: trimmedUpdatedRequest,
+        }),
+      }
+    );
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      const message =
+        typeof data.detail === "string"
+          ? data.detail
+          : data.detail?.message ||
+            "Unable to compare the project requests. Please try again.";
+
+      throw new Error(message);
+    }
+
+    setScopeAnalysis(data);
+
+  } catch (err) {
+    if (err instanceof TypeError) {
+      setScopeError(
+        "Unable to connect to BriefReady. Please check your connection."
+      );
+    } else {
+      setScopeError(err.message);
+    }
+  } finally {
+    setScopeLoading(false);
+  }
+};
+
+
+// ========================================
+// GENERATE REVIEWED SCOPE REPORT
+// ========================================
+
+const generateReviewedScopeReport = async () => {
+  if (!scopeAnalysis) {
+    setReviewError("Please detect scope changes first.");
+    return;
+  }
+
+  setReviewLoading(true);
+  setReviewError("");
+  setReviewedReport(null);
+  setImpactAnalysis(null);
+  setImpactError("");
+
+  try {
+    const response = await fetch(
+      `${import.meta.env.VITE_API_URL}/review-scope-changes`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          scope_request: {
+            original_request: originalRequest,
+            original_brief: originalBrief,
+            updated_request: updatedRequest.trim(),
+          },
+          ai_analysis: scopeAnalysis,
+          corrections: scopeCorrections,
+          manual_changes: manualScopeChanges.map(
+            ({
+              category,
+              original_requirement,
+              updated_requirement,
+              explanation,
+            }) => ({
+              category,
+              original_requirement,
+              updated_requirement,
+              explanation,
+              source: "user_added",
+            })
+          ),
+        }),
+      }
+    );
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      throw new Error(
+        data.detail?.message ||
+        data.detail ||
+        "Unable to generate reviewed scope report."
+      );
+    }
+
+    setReviewedReport(data);
+
+  } catch (err) {
+    setReviewError(err.message);
+  } finally {
+    setReviewLoading(false);
+  }
+};
+
+
+// ========================================
+// ANALYZE SCOPE IMPACT
+// ========================================
+
+const analyzeScopeImpact = async () => {
+  if (!reviewedReport) {
+    setImpactError(
+      "Please generate the reviewed scope report first."
+    );
+    return;
+  }
+
+  setImpactLoading(true);
+  setImpactError("");
+  setImpactAnalysis(null);
+
+  try {
+    const response = await fetch(
+      `${import.meta.env.VITE_API_URL}/analyze-scope-impact`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          original_request: originalRequest,
+          updated_request: updatedRequest.trim(),
+          reviewed_report: reviewedReport,
+        }),
+      }
+    );
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      throw new Error(
+        data.detail?.message ||
+        data.detail ||
+        "Unable to analyze scope impact."
+      );
+    }
+
+    setImpactAnalysis(data);
+
+  } catch (err) {
+    setImpactError(err.message);
+  } finally {
+    setImpactLoading(false);
+  }
+};
+// ========================================
+// GENERATE UPDATED PROJECT BRIEF
+// ========================================
+
+const generateUpdatedBrief = async () => {
+  if (!originalBrief || !reviewedReport || !impactAnalysis) {
+    setUpdatedBriefError(
+      "Please complete the original brief, scope review, and impact analysis first."
+    );
+    return;
+  }
+
+  setUpdatedBriefLoading(true);
+  setUpdatedBriefError("");
+  setUpdatedBriefResult(null);
+
+  try {
+    const response = await fetch(
+      `${import.meta.env.VITE_API_URL}/generate-updated-brief`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          scope_request: {
+            original_request: originalRequest,
+            original_brief: originalBrief,
+            updated_request: updatedRequest.trim(),
+          },
+          reviewed_report: reviewedReport,
+          impact_analysis: impactAnalysis,
+        }),
+      }
+    );
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      throw new Error(
+        data.detail?.message ||
+        data.detail ||
+        "Unable to generate the updated project brief."
+      );
+    }
+
+    setUpdatedBriefResult(data);
+
+  } catch (err) {
+    setUpdatedBriefError(err.message);
+  } finally {
+    setUpdatedBriefLoading(false);
+  }
+};
+// ========================================
+// USER SCOPE CORRECTIONS
+// ========================================
+
+const updateScopeCorrection = (category, index, field, value) => {
+  const correctionKey = `${category}-${index}`;
+
+  setScopeCorrections((previous) => ({
+    ...previous,
+    [correctionKey]: {
+      ...previous[correctionKey],
+      [field]: value,
+    },
+  }));
+};
+// ========================================
+// ADD MANUAL SCOPE CHANGE
+// ========================================
+
+const addManualScopeChange = () => {
+  const {
+    category,
+    original_requirement,
+    updated_requirement,
+    explanation,
+  } = manualChangeForm;
+
+  if (!updated_requirement.trim()) {
+    setScopeError("Please enter the updated requirement.");
+    return;
+  }
+
+  if (
+    category !== "added" &&
+    !original_requirement.trim()
+  ) {
+    setScopeError("Please enter the original requirement.");
+    return;
+  }
+
+  if (!explanation.trim()) {
+    setScopeError("Please provide an explanation.");
+    return;
+  }
+
+  const newChange = {
+    id: crypto.randomUUID(),
+    category,
+    original_requirement: original_requirement.trim(),
+    updated_requirement: updated_requirement.trim(),
+    explanation: explanation.trim(),
+    source: "user_added",
+  };
+
+  setManualScopeChanges((previous) => [
+    ...previous,
+    newChange,
+  ]);
+
+  setManualChangeForm({
+    category: "added",
+    original_requirement: "",
+    updated_requirement: "",
+    explanation: "",
+  });
+
+  setScopeError("");
+};
 
 
   // ========================================
@@ -356,12 +886,92 @@ ${brief.original_request}
     setError("");
     setCopied(false);
     setActiveStep(0);
+    setOriginalRequest("");
+setOriginalBrief(null);
+setUpdatedRequest("");
+setScopeAnalysis(null);
+setScopeLoading(false);
+setScopeError("");
+setScopeCorrections({});
+setManualScopeChanges([]);
+setReviewedReport(null);
+setReviewLoading(false);
+setReviewError("");
+setImpactAnalysis(null);
+setImpactLoading(false);
+setImpactError("");
+setUpdatedBriefResult(null);
+setUpdatedBriefLoading(false);
+setUpdatedBriefError("");
+setManualChangeForm({
+  category: "added",
+  original_requirement: "",
+  updated_requirement: "",
+  explanation: "",
+});
 
     window.scrollTo({
       top: 0,
       behavior: "smooth",
     });
   };
+  // ========================================
+// OPEN SAVED REQUEST
+// ========================================
+
+const openHistoryItem = (item) => {
+  setRequestText(item.request);
+  setBrief(item.brief);
+  setOriginalRequest(item.request);
+  setOriginalBrief(
+    JSON.parse(JSON.stringify(item.brief))
+  );
+
+  setError("");
+  setCopied(false);
+  setActiveStep(0);
+
+  // Reset scope analysis from the previous project
+  setUpdatedRequest("");
+  setScopeAnalysis(null);
+  setScopeCorrections({});
+  setManualScopeChanges([]);
+  setReviewedReport(null);
+  setImpactAnalysis(null);
+
+  // Reset updated brief results
+  setUpdatedBriefResult(null);
+  setUpdatedBriefError("");
+
+  setShowHistory(false);
+
+  setTimeout(() => {
+    document.getElementById("results")?.scrollIntoView({
+      behavior: "smooth",
+      block: "start",
+    });
+  }, 150);
+};
+
+
+// ========================================
+// DELETE HISTORY ITEM
+// ========================================
+
+const deleteHistoryItem = (id) => {
+  setRequestHistory((previousHistory) => {
+    const updatedHistory = previousHistory.filter(
+      (item) => item.id !== id
+    );
+
+    localStorage.setItem(
+      "briefready_history",
+      JSON.stringify(updatedHistory)
+    );
+
+    return updatedHistory;
+  });
+};
 
 
   // ========================================
@@ -421,6 +1031,29 @@ ${brief.original_request}
   // ========================================
   // WELCOME SCREEN
   // ========================================
+  const renderReviewedItems = (items) => {
+  if (!items || items.length === 0) {
+    return <p className="empty-scope-message">No findings in this category.</p>;
+  }
+
+  return items.map((item, index) => (
+    <article className="reviewed-scope-item" key={index}>
+      {item.original_requirement && (
+        <p>
+          <strong>Original:</strong> {item.original_requirement}
+        </p>
+      )}
+
+      <p>
+        <strong>Updated:</strong> {item.updated_requirement}
+      </p>
+
+      <p>
+        <strong>Explanation:</strong> {item.explanation}
+      </p>
+    </article>
+  ));
+};
 
   return (
     <div className="app">
@@ -433,10 +1066,18 @@ ${brief.original_request}
             <span>BriefReady</span>
           </button>
 
-          <div className="nav-right">
-            <span className="nav-indicator"></span>
-            AI-powered requirement analysis
-          </div>
+         <div className="nav-right">
+  <span className="nav-indicator"></span>
+  AI-powered requirement analysis
+
+  <button
+    type="button"
+    className="history-toggle-button"
+    onClick={() => setShowHistory((previous) => !previous)}
+  >
+    {showHistory ? "Close History" : `Request History (${requestHistory.length})`}
+  </button>
+</div>
 
         </div>
       </header>
@@ -468,13 +1109,12 @@ ${brief.original_request}
                 and clarify expectations before development begins.
               </p>
 
-              <div className="hero-highlights">
-                <span>✓ Evidence-based analysis</span>
-                <span>✓ Editable project briefs</span>
-                <span>✓ AI-powered clarification</span>
-              </div>
-
-            </div>
+             <div className="hero-highlights">
+  <span>✓ Evidence-based analysis</span>
+  <span>✓ Editable project briefs</span>
+  <span>✓ Continuous project refinement</span>
+  </div>
+</div>
 
 
             <div className="input-section">
@@ -585,74 +1225,219 @@ You don't need to have all the answers yet. BriefReady will help identify what's
               )}
 
             </div>
+            {/* ========================================
+    REQUEST HISTORY
+======================================== */}
 
+{showHistory && (
 
-            {/* HOW IT WORKS */}
+  <section className="request-history-section">
 
-            <div className="how-it-works">
+    <div className="history-header">
+      <div>
+        <h2>Request History</h2>
+        <p>Access your previously generated project briefs.</p>
+      </div>
 
-              <div className="how-heading">
-                <span className="step-label">SIMPLE WORKFLOW</span>
+      <button
+        type="button"
+        onClick={() => setShowHistory(false)}
+      >
+        Close
+      </button>
+    </div>
 
-                <h2>Clarity at every stage.</h2>
+    {requestHistory.length === 0 ? (
 
-                <p>
-                  Three steps between a client message and a structured brief.
-                </p>
-              </div>
+      <p className="empty-history">
+        No saved requests yet. Your generated project briefs
+        will appear here.
+      </p>
 
+    ) : (
 
-              <div className="steps-grid">
+      <div className="history-list">
 
-                <div className="step-card">
-                  <div className="step-card-top">
-                    <span className="step-card-number">01</span>
-                    <span className="step-card-icon">↗</span>
-                  </div>
+        {requestHistory.map((item) => (
 
-                  <h3>Submit a request</h3>
+          <article className="history-card" key={item.id}>
 
-                  <p>
-                    Paste the client's message or project description.
-                  </p>
-                </div>
+            <div className="history-card-content">
 
+              <h3>
+                {item.brief?.project_title || "Untitled Project"}
+              </h3>
 
-                <div className="step-card">
-                  <div className="step-card-top">
-                    <span className="step-card-number">02</span>
-                    <span className="step-card-icon">⌕</span>
-                  </div>
+              <p>
+                {item.request.length > 150
+                  ? `${item.request.slice(0, 150)}...`
+                  : item.request}
+              </p>
 
-                  <h3>Analyse requirements</h3>
-
-                  <p>
-                    Identify confirmed details, unclear wording and gaps.
-                  </p>
-                </div>
-
-
-                <div className="step-card">
-                  <div className="step-card-top">
-                    <span className="step-card-number">03</span>
-                    <span className="step-card-icon">✓</span>
-                  </div>
-
-                  <h3>Prepare your brief</h3>
-
-                  <p>
-                    Review, edit and download an organised project brief.
-                  </p>
-                </div>
-
-              </div>
+              <small>
+                {new Date(item.createdAt).toLocaleString()}
+              </small>
 
             </div>
 
-          </section>
+            <div className="history-actions">
 
-        )}
+              <button
+                type="button"
+                onClick={() => openHistoryItem(item)}
+              >
+                Open Brief
+              </button>
 
+              <button
+                type="button"
+                onClick={() => deleteHistoryItem(item.id)}
+              >
+                Delete
+              </button>
+
+            </div>
+
+          </article>
+
+        ))}
+
+      </div>
+
+    )}
+
+  </section>
+
+)}
+
+
+{/* HOW IT WORKS */}
+
+<div className="how-it-works">
+
+  <div className="how-heading">
+    <span className="step-label">SIMPLE WORKFLOW</span>
+
+    <h2>Clarity at every stage.</h2>
+
+    <p>
+      Three steps between a client message and a structured brief.
+    </p>
+  </div>
+
+  <div className="steps-grid">
+
+    <div className="step-card">
+      <div className="step-card-top">
+        <span className="step-card-number">01</span>
+        <span className="step-card-icon">↗</span>
+      </div>
+
+      <h3>Submit a request</h3>
+
+      <p>
+        Paste the client's message or project description.
+      </p>
+    </div>
+
+    <div className="step-card">
+      <div className="step-card-top">
+        <span className="step-card-number">02</span>
+        <span className="step-card-icon">⌕</span>
+      </div>
+
+      <h3>Analyse requirements</h3>
+
+      <p>
+        Identify confirmed details, unclear wording and gaps.
+      </p>
+    </div>
+
+    <div className="step-card">
+      <div className="step-card-top">
+        <span className="step-card-number">03</span>
+        <span className="step-card-icon">✓</span>
+      </div>
+
+      <h3>Prepare your brief</h3>
+
+      <p>
+        Review, edit and download an organised project brief.
+      </p>
+    </div>
+
+  </div>
+
+</div>
+
+{/* ROUND 3 FEATURES */}
+
+<section className="advanced-features">
+
+  <div className="how-heading">
+    <span className="step-label">
+      MORE THAN REQUIREMENT ANALYSIS
+    </span>
+
+    <h2>Keep your projects on track.</h2>
+
+    <p>
+      BriefReady supports your project beyond the initial brief,
+      helping you manage changes, clarify decisions and define completion.
+    </p>
+  </div>
+
+  <div className="advanced-features-grid">
+
+    <article className="advanced-feature-card">
+      <span className="advanced-feature-number">01</span>
+      <div className="advanced-feature-icon">↔</div>
+
+      <h3>Scope Change Detection</h3>
+
+      <p>
+        Compare updated client requests with the original brief.
+        Identify added, modified and removed requirements with supporting evidence.
+      </p>
+
+      <span className="feature-tag">Track project changes</span>
+    </article>
+
+    <article className="advanced-feature-card">
+      <span className="advanced-feature-number">02</span>
+      <div className="advanced-feature-icon">✉</div>
+
+      <h3>Client Response Integration</h3>
+
+      <p>
+        Enter client answers to clarification questions and
+        update the project brief using their responses.
+      </p>
+
+      <span className="feature-tag">Resolve uncertainties</span>
+    </article>
+
+    <article className="advanced-feature-card">
+      <span className="advanced-feature-number">03</span>
+      <div className="advanced-feature-icon">✓</div>
+
+      <h3>Acceptance Criteria</h3>
+
+      <p>
+        Generate measurable criteria for confirmed requirements
+        to help determine when project deliverables are complete.
+      </p>
+
+      <span className="feature-tag">Verify project completion</span>
+    </article>
+
+  </div>
+
+</section>   
+
+
+
+             
 
         {/* ========================================
             GENERATED ANALYSIS
@@ -888,6 +1673,17 @@ You don't need to have all the answers yet. BriefReady will help identify what's
                         select
                         options={["high", "medium", "low"]}
                       />
+                      <Field
+  label="Client's response"
+  value={clientAnswers[index] || ""}
+  onChange={(value) =>
+    setClientAnswers((previous) => ({
+      ...previous,
+      [index]: value,
+    }))
+  }
+  multiline
+/>
 
                     </>
                   )}
@@ -1311,40 +2107,171 @@ You don't need to have all the answers yet. BriefReady will help identify what's
                   items={brief.client_questions || []}
                   field="client_questions"
                   updateItem={updateArrayItem}
-                  render={(item, index, update) => (
-                    <>
+                 render={(item, index, update) => (
+  <>
 
-                      <Field
-                        label="Question to ask"
-                        value={item.question}
-                        onChange={(value) => update("question", value)}
-                        multiline
-                      />
+    <Field
+      label="Question to ask"
+      value={item.question}
+      onChange={(value) => update("question", value)}
+      multiline
+    />
 
-                      <Field
-                        label="Reason for asking"
-                        value={item.reason}
-                        onChange={(value) => update("reason", value)}
-                        multiline
-                      />
+    <Field
+      label="Reason for asking"
+      value={item.reason}
+      onChange={(value) => update("reason", value)}
+      multiline
+    />
 
-                      <Field
-                        label="Related to"
-                        value={item.related_to || ""}
-                        onChange={(value) => update("related_to", value)}
-                      />
+    <Field
+      label="Related to"
+      value={item.related_to || ""}
+      onChange={(value) => update("related_to", value)}
+    />
 
-                      <Field
-                        label="Priority"
-                        value={item.priority}
-                        onChange={(value) => update("priority", value)}
-                        select
-                        options={["high", "medium", "low"]}
-                      />
+    <Field
+      label="Priority"
+      value={item.priority}
+      onChange={(value) => update("priority", value)}
+      select
+      options={["high", "medium", "low"]}
+    />
 
-                    </>
-                  )}
+    <Field
+      label="Client's response"
+      value={clientAnswers[index] || ""}
+      onChange={(value) =>
+        setClientAnswers((previous) => ({
+          ...previous,
+          [index]: value,
+        }))
+      }
+      multiline
+    />
+
+  </>
+)}
                 />
+                {/* CLIENT RESPONSE INTEGRATION */}
+
+<div className="action-panel">
+
+  <div>
+    <span className="step-label">ROUND 3 FEATURE</span>
+    <h3>Integrate Client Responses</h3>
+    <p>
+      Submit the client's answers to update your project brief
+      and resolve outstanding questions.
+    </p>
+  </div>
+
+  <button
+    className="primary-button"
+    onClick={integrateClientResponses}
+    disabled={clientResponseLoading}
+  >
+    {clientResponseLoading
+      ? "Integrating responses..."
+      : "Submit Client Responses"}
+  </button>
+
+</div>
+
+{clientResponseError && (
+  <div className="error-message">
+    {clientResponseError}
+  </div>
+)}
+
+{clientResponseOutcomes.length > 0 && (
+
+  <div className="brief-section">
+
+    <h3>Client Response Results</h3>
+
+    {clientResponseOutcomes.map((outcome, index) => (
+
+      <div className="brief-item" key={index}>
+
+        <h4>{outcome.question}</h4>
+
+        <p><strong>Client's answer:</strong> {outcome.answer}</p>
+
+        <p>
+          <strong>Status:</strong>{" "}
+          {outcome.status.replaceAll("_", " ").toUpperCase()}
+        </p>
+
+        <p>{outcome.explanation}</p>
+
+        {outcome.updated_requirement && (
+          <p>
+            <strong>Updated requirement:</strong>{" "}
+            {outcome.updated_requirement.text}
+          </p>
+        )}
+
+      </div>
+
+    ))}
+
+  </div>
+
+)}
+{/* ACCEPTANCE CRITERIA GENERATION */}
+<div className="action-panel">
+  <div>
+    <span className="step-label">ROUND 3 FEATURE</span>
+    <h3>Generate Acceptance Criteria</h3>
+    <p>
+      Generate measurable and testable completion
+      criteria for your confirmed project requirements.
+    </p>
+  </div>
+
+  <button
+    className="primary-button"
+    onClick={generateAcceptanceCriteria}
+    disabled={acceptanceCriteriaLoading}
+  >
+    {acceptanceCriteriaLoading
+      ? "Generating criteria..."
+      : "Generate Acceptance Criteria"}
+  </button>
+</div>
+
+{acceptanceCriteriaError && (
+  <div className="error-message">
+    {acceptanceCriteriaError}
+  </div>
+)}
+
+{acceptanceCriteria.length > 0 && (
+  <div className="brief-section">
+    <h3>Generated Acceptance Criteria</h3>
+
+    {acceptanceCriteria.map((item, index) => (
+      <div className="brief-item" key={index}>
+        <h4>{item.requirement}</h4>
+
+        <p>
+          <strong>Acceptance Criterion:</strong>{" "}
+          {item.criterion}
+        </p>
+
+        <p>
+          <strong>Verification Method:</strong>{" "}
+          {item.verification_method}
+        </p>
+
+        <p>
+          <strong>Evidence:</strong> "{item.evidence}"
+        </p>
+      </div>
+    ))}
+  </div>
+)}
 
 
                 {/* FINAL EXPORT PANEL */}
@@ -1396,60 +2323,728 @@ You don't need to have all the answers yet. BriefReady will help identify what's
             )}
 
 
-            {/* ========================================
-                BOTTOM NAVIGATION
-            ======================================== */}
+           
+                       {/* ========================================
+    BOTTOM NAVIGATION
+======================================== */}
 
-            <div className="wizard-navigation">
+<div className="wizard-navigation">
 
-              <button
-                type="button"
-                className="wizard-back-button"
-                onClick={() => goToStep(activeStep - 1)}
-                disabled={activeStep === 0}
+  <button
+    type="button"
+    className="wizard-back-button"
+    onClick={() => goToStep(activeStep - 1)}
+    disabled={activeStep === 0}
+  >
+    ← Back
+  </button>
+
+  <span className="wizard-page-indicator">
+    STEP {activeStep + 1} OF 4
+  </span>
+
+  {activeStep < 3 ? (
+
+    <button
+      type="button"
+      className="wizard-next-button"
+      onClick={() => goToStep(activeStep + 1)}
+    >
+      Continue
+      <span>→</span>
+    </button>
+
+  ) : (
+
+    <button
+      type="button"
+      className="wizard-next-button"
+      onClick={downloadBrief}
+    >
+      Download brief
+      <span>↓</span>
+    </button>
+
+  )}
+
+</div>
+
+
+{/* ========================================
+    SCOPE CHANGE DETECTION
+======================================== */}
+
+{activeStep === 3 && (
+
+  <section className="scope-change-section">
+
+    <div className="scope-section-header">
+      <span className="step-label">ROUND 3 FEATURE</span>
+
+      <h2>Scope Change Detection</h2>
+
+      <p>
+        Compare an updated client request with your original
+        project brief to identify added, modified, removed,
+        and unchanged requirements.
+      </p>
+    </div>
+
+
+    {/* UPDATED REQUEST INPUT */}
+
+    <div className="scope-input-card">
+
+      <label htmlFor="updated-request">
+        Updated client request
+      </label>
+
+      <textarea
+        id="updated-request"
+        value={updatedRequest}
+        onChange={(e) => setUpdatedRequest(e.target.value)}
+        placeholder="Paste the updated project requirements here..."
+        rows={7}
+        maxLength={12000}
+        disabled={scopeLoading}
+      />
+
+      <div className="scope-input-footer">
+
+        <span>
+          {updatedRequest.length}/12,000 characters
+        </span>
+
+        <button
+          type="button"
+          className="primary-button"
+          onClick={compareScopeChanges}
+          disabled={scopeLoading}
+        >
+          {scopeLoading
+            ? "Comparing changes..."
+            : "Compare Changes"}
+        </button>
+
+      </div>
+
+    </div>
+
+
+    {scopeError && (
+      <div className="scope-error">
+        {scopeError}
+      </div>
+    )}
+
+
+    {/* SCOPE COMPARISON RESULTS */}
+
+    {scopeAnalysis && (
+
+      <>
+
+        <div className="scope-results">
+
+          <h3>Scope Comparison Results</h3>
+
+          {[
+            {
+              key: "added",
+              title: "Added Requirements",
+            },
+            {
+              key: "modified",
+              title: "Modified Requirements",
+            },
+            {
+              key: "explicitly_removed",
+              title: "Explicitly Removed Requirements",
+            },
+            {
+              key: "unchanged",
+              title: "Unchanged Requirements",
+            },
+          ].map((category) => {
+
+            const items = scopeAnalysis[category.key] || [];
+
+            return (
+
+              <div
+                className="scope-category"
+                key={category.key}
               >
-                ← Back
-              </button>
+
+                <div className="scope-category-heading">
+                  <h4>{category.title}</h4>
+                  <span>{items.length}</span>
+                </div>
+
+                {items.length === 0 ? (
+
+                  <p className="scope-empty">
+                    No requirements identified in this category.
+                  </p>
+
+                ) : (
+
+                  items.map((item, index) => (
+
+                    <div
+                      className="scope-item"
+                      key={index}
+                    >
+
+                      <div className="scope-correction-controls">
+
+                        <p>
+                          <strong>AI classification:</strong>{" "}
+                          {category.title}
+                        </p>
+
+                        <label
+                          htmlFor={`scope-correction-${category.key}-${index}`}
+                        >
+                          Correct classification
+                        </label>
+
+                        <select
+                          id={`scope-correction-${category.key}-${index}`}
+                          value={
+                            scopeCorrections[
+                              `${category.key}-${index}`
+                            ]?.category ?? category.key
+                          }
+                          onChange={(e) =>
+                            updateScopeCorrection(
+                              category.key,
+                              index,
+                              "category",
+                              e.target.value
+                            )
+                          }
+                        >
+                          <option value="added">Added</option>
+                          <option value="modified">Modified</option>
+                          <option value="explicitly_removed">
+                            Explicitly Removed
+                          </option>
+                          <option value="unchanged">
+                            Unchanged
+                          </option>
+                        </select>
+
+                        <label className="scope-incorrect-label">
+
+                          <input
+                            type="checkbox"
+                            checked={
+                              scopeCorrections[
+                                `${category.key}-${index}`
+                              ]?.incorrect ?? false
+                            }
+                            onChange={(e) =>
+                              updateScopeCorrection(
+                                category.key,
+                                index,
+                                "incorrect",
+                                e.target.checked
+                              )
+                            }
+                          />
+
+                          Mark this finding as incorrect
+
+                        </label>
+
+                      </div>
 
 
-              <span className="wizard-page-indicator">
-                STEP {activeStep + 1} OF 4
-              </span>
+                      {item.original_requirement && (
+                        <div>
+                          <strong>Original requirement</strong>
+                          <p>{item.original_requirement}</p>
+                        </div>
+                      )}
+
+                      {item.updated_requirement && (
+                        <div>
+                          <strong>Updated requirement</strong>
+                          <p>{item.updated_requirement}</p>
+                        </div>
+                      )}
+
+                      {item.explanation && (
+                        <div>
+                          <strong>Explanation</strong>
+                          <p>{item.explanation}</p>
+                        </div>
+                      )}
+
+                      {item.original_evidence?.length > 0 && (
+                        <div>
+                          <strong>Original evidence</strong>
+
+                          {item.original_evidence.map(
+                            (evidence, evidenceIndex) => (
+                              <blockquote key={evidenceIndex}>
+                                {evidence}
+                              </blockquote>
+                            )
+                          )}
+                        </div>
+                      )}
+
+                      {item.updated_evidence?.length > 0 && (
+                        <div>
+                          <strong>Updated evidence</strong>
+
+                          {item.updated_evidence.map(
+                            (evidence, evidenceIndex) => (
+                              <blockquote key={evidenceIndex}>
+                                {evidence}
+                              </blockquote>
+                            )
+                          )}
+                        </div>
+                      )}
+
+                    </div>
+
+                  ))
+
+                )}
+
+              </div>
+
+            );
+
+          })}
+
+        </div>
 
 
-              {activeStep < 3 ? (
+        {/* MANUAL SCOPE CHANGE ENTRY */}
 
-                <button
-                  type="button"
-                  className="wizard-next-button"
-                  onClick={() => goToStep(activeStep + 1)}
-                >
-                  Continue
-                  <span>→</span>
-                </button>
+        <div className="manual-scope-section">
 
-              ) : (
+          <h3>Missing a Scope Change?</h3>
 
-                <button
-                  type="button"
-                  className="wizard-next-button"
-                  onClick={downloadBrief}
-                >
-                  Download brief
-                  <span>↓</span>
-                </button>
+          <p>
+            Add any changes that were not identified by the AI analysis.
+          </p>
 
-              )}
+          <div className="manual-scope-form">
 
+            <label>Change Category</label>
+
+            <select
+              value={manualChangeForm.category}
+              onChange={(e) =>
+                setManualChangeForm((previous) => ({
+                  ...previous,
+                  category: e.target.value,
+                }))
+              }
+            >
+              <option value="added">Added Requirement</option>
+              <option value="modified">Modified Requirement</option>
+              <option value="explicitly_removed">
+                Explicitly Removed
+              </option>
+              <option value="unchanged">Unchanged Requirement</option>
+            </select>
+
+            <label>Original Requirement</label>
+
+            <textarea
+              value={manualChangeForm.original_requirement}
+              onChange={(e) =>
+                setManualChangeForm((previous) => ({
+                  ...previous,
+                  original_requirement: e.target.value,
+                }))
+              }
+              placeholder="Enter the original requirement (if applicable)..."
+            />
+
+            <label>Updated Requirement</label>
+
+            <textarea
+              value={manualChangeForm.updated_requirement}
+              onChange={(e) =>
+                setManualChangeForm((previous) => ({
+                  ...previous,
+                  updated_requirement: e.target.value,
+                }))
+              }
+              placeholder="Enter the updated requirement..."
+            />
+
+            <label>Explanation</label>
+
+            <textarea
+              value={manualChangeForm.explanation}
+              onChange={(e) =>
+                setManualChangeForm((previous) => ({
+                  ...previous,
+                  explanation: e.target.value,
+                }))
+              }
+              placeholder="Explain why this change belongs in the selected category..."
+            />
+
+            <button
+              type="button"
+              className="primary-button"
+              onClick={addManualScopeChange}
+            >
+              Add Missing Change
+            </button>
+
+          </div>
+
+
+          {manualScopeChanges.length > 0 && (
+
+            <div className="manual-scope-results">
+
+              <h4>Your Manually Added Changes</h4>
+
+              {manualScopeChanges.map((item) => (
+
+                <div className="scope-item" key={item.id}>
+
+                  <strong>
+                    {item.category.replace("_", " ").toUpperCase()}
+                  </strong>
+
+                  {item.original_requirement && (
+                    <p>
+                      <strong>Original:</strong>{" "}
+                      {item.original_requirement}
+                    </p>
+                  )}
+
+                  <p>
+                    <strong>Updated:</strong>{" "}
+                    {item.updated_requirement}
+                  </p>
+
+                  <p>
+                    <strong>Explanation:</strong>{" "}
+                    {item.explanation}
+                  </p>
+
+                  <span>User-added</span>
+
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setManualScopeChanges((previous) =>
+                        previous.filter(
+                          (change) => change.id !== item.id
+                        )
+                      )
+                    }
+                  >
+                    Remove
+                  </button>
+
+                </div>
+
+              ))}
+
+            </div>
+
+          )}
+
+        </div>
+
+
+        {/* REVIEWED SCOPE REPORT ACTIONS */}
+
+        <div className="scope-review-actions">
+
+          <button
+            type="button"
+            onClick={generateReviewedScopeReport}
+            disabled={reviewLoading}
+          >
+            {reviewLoading
+              ? "Generating Reviewed Report..."
+              : "Generate Reviewed Scope Report"}
+          </button>
+
+          {reviewError && (
+            <p className="error-message">
+              {reviewError}
+            </p>
+          )}
+
+          {reviewedReport && (
+
+            <button
+              type="button"
+              onClick={analyzeScopeImpact}
+              disabled={impactLoading}
+            >
+              {impactLoading
+                ? "Analyzing Impact..."
+                : "Analyze Scope Impact"}
+            </button>
+
+          )}
+
+          {impactError && (
+            <p className="error-message">
+              {impactError}
+            </p>
+          )}
+
+        </div>
+
+
+        {/* REVIEWED SCOPE REPORT DISPLAY */}
+
+        {reviewedReport && (
+
+          <section className="reviewed-scope-report">
+
+            <h3>Reviewed Scope Report</h3>
+
+            <p>
+              Your corrected scope analysis, including your manual changes.
+            </p>
+
+            <div className="reviewed-category">
+              <h4>
+                Added Requirements ({reviewedReport.reviewed_added.length})
+              </h4>
+              {renderReviewedItems(reviewedReport.reviewed_added)}
+            </div>
+
+            <div className="reviewed-category">
+              <h4>
+                Modified Requirements ({reviewedReport.reviewed_modified.length})
+              </h4>
+              {renderReviewedItems(reviewedReport.reviewed_modified)}
+            </div>
+
+            <div className="reviewed-category">
+              <h4>
+                Explicitly Removed ({reviewedReport.reviewed_explicitly_removed.length})
+              </h4>
+              {renderReviewedItems(reviewedReport.reviewed_explicitly_removed)}
+            </div>
+
+            <div className="reviewed-category">
+              <h4>
+                Unchanged Requirements ({reviewedReport.reviewed_unchanged.length})
+              </h4>
+              {renderReviewedItems(reviewedReport.reviewed_unchanged)}
+            </div>
+
+            <div className="reviewed-category rejected-category">
+              <h4>
+                Rejected AI Findings ({reviewedReport.rejected_findings.length})
+              </h4>
+              {renderReviewedItems(reviewedReport.rejected_findings)}
             </div>
 
           </section>
 
         )}
 
-      </main>
+
+        {/* SCOPE IMPACT ANALYSIS DISPLAY */}
+
+        {impactAnalysis && (
+
+          <section className="scope-impact-section">
+
+            <h3>Scope Impact Analysis</h3>
+
+            <p>
+              Assessment of how the reviewed changes affect the project.
+            </p>
+
+            {[
+              ["Budget", impactAnalysis.budget_impact],
+              ["Timeline", impactAnalysis.timeline_impact],
+              ["Complexity", impactAnalysis.complexity_impact],
+              ["Resources", impactAnalysis.resource_impact],
+            ].map(([title, impact]) => (
+
+              <article className="scope-impact-card" key={title}>
+
+                <div className="scope-impact-heading">
+
+                  <h4>{title} Impact</h4>
+
+                  <span className={`impact-level ${impact.impact_level}`}>
+                    {impact.impact_level}
+                  </span>
+
+                </div>
+
+                <p>{impact.assessment}</p>
+
+                {impact.affected_changes?.length > 0 && (
+                  <div>
+                    <strong>Affected Changes</strong>
+
+                    <ul>
+                      {impact.affected_changes.map((change, index) => (
+                        <li key={index}>{change}</li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+
+                {impact.evidence?.length > 0 && (
+                  <div>
+                    <strong>Evidence</strong>
+
+                    <ul>
+                      {impact.evidence.map((evidence, index) => (
+                        <li key={index}>{evidence}</li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+
+              </article>
+
+            ))}
+
+          </section>
+
+        )}
+        {/* UPDATED PROJECT BRIEF */}
+
+<section className="updated-brief-section">
+
+  <h3>Generate Updated Project Brief</h3>
+
+  <p>
+    Generate a revised project brief using the updated client request
+    and your reviewed scope changes.
+  </p>
+
+  <button
+    type="button"
+    onClick={generateUpdatedBrief}
+    disabled={updatedBriefLoading}
+  >
+    {updatedBriefLoading
+      ? "Generating Updated Brief..."
+      : "Generate Updated Brief"}
+  </button>
+
+  {updatedBriefError && (
+    <p className="error-message">
+      {updatedBriefError}
+    </p>
+  )}
+
+  {updatedBriefResult && (
+
+    <div className="updated-brief-results">
+
+      <h3>Updated Project Brief</h3>
+
+      <div className="scope-impact-card">
+
+        <h4>Original Brief</h4>
+
+        <p>
+          {updatedBriefResult.original_brief.project_title}
+        </p>
+
+        <p>
+          {updatedBriefResult.original_brief.summary}
+        </p>
+
+      </div>
+
+      <div className="scope-impact-card">
+
+        <h4>Revised Brief</h4>
+
+        <p>
+          {updatedBriefResult.updated_brief.project_title}
+        </p>
+
+        <p>
+          {updatedBriefResult.updated_brief.summary}
+        </p>
+
+      </div>
+
+      <div className="scope-impact-card">
+
+        <h4>Updated Confirmed Requirements</h4>
+
+        <ul>
+          {updatedBriefResult.updated_brief.confirmed_requirements.map(
+            (item, index) => (
+              <li key={index}>
+                {item.text}
+              </li>
+            )
+          )}
+        </ul>
+
+      </div>
+
+      <div className="scope-impact-card">
+
+        <h4>Updated Deliverables</h4>
+
+        <ul>
+  {updatedBriefResult.updated_brief.deliverables_checklist.map(
+    (item, index) => (
+      <li key={index}>
+        <strong>{item.title}</strong>
+
+        <p>{item.description}</p>
+
+        <small>
+          {item.classification === "explicitly_requested"
+            ? "Explicitly requested"
+            : "AI suggestion"}
+        </small>
+      </li>
+    )
+  )}
+</ul>
+
+      </div>
+
+    </div>
+
+  )}
+
+</section>
+
+      </>
+
+    )}
+
+   </section>
+
+)}
 
 
+        </section>
+      )}
+
+      </section>
+    
+        )
+      }
       {/* FOOTER */}
 
       <footer className="footer">
@@ -1469,11 +3064,10 @@ You don't need to have all the answers yet. BriefReady will help identify what's
 
       </footer>
 
+    </main>
     </div>
-  );
+  )
 }
-
-
 // ========================================
 // PAGE HEADING
 // ========================================

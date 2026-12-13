@@ -1,6 +1,8 @@
 
 import os
 from dotenv import load_dotenv
+import logging
+
 
 # Load environment variables
 load_dotenv()
@@ -9,10 +11,36 @@ from google import genai
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 
-from models import BriefRequest, ProjectBrief
+from models import (
+    BriefRequest,
+    ProjectBrief,
+    ScopeChangeRequest,
+    ScopeChangeAnalysis,
+    ScopeReviewRequest,
+    ReviewedScopeReport,
+    ClientResponseRequest,
+    ClientResponseResult,
+    AcceptanceCriteriaRequest,
+AcceptanceCriteriaResult,
+UpdatedBriefRequest,
+UpdatedBriefResult,
+)
 from services.brief_generator import generate_project_brief
+from services.scope_analyzer import analyze_scope_changes
+from services.scope_review import build_reviewed_scope_report
+from models import ScopeImpactRequest, ScopeImpactAnalysis
 
+from services.scope_impact import (
+    analyze_scope_impact as generate_scope_impact,
+)
+from services.client_response import (
+    integrate_client_responses as process_client_responses,
+)
+from services.acceptance_criteria import (
+    generate_acceptance_criteria as build_acceptance_criteria,
+)
 
+logger = logging.getLogger(__name__)
 app = FastAPI(
     title="BriefReady API",
     description="AI-powered Project Requirement Clarification System",
@@ -161,3 +189,225 @@ def generate_brief(request: BriefRequest):
                 "message": "Something went wrong while generating your brief. Please try again."
             }
         )
+@app.post(
+    "/detect-scope-changes",
+    response_model=ScopeChangeAnalysis
+)
+async def detect_scope_changes(
+    request: ScopeChangeRequest
+):
+    """
+    Compare an updated client request against
+    the original project scope.
+    """
+
+    try:
+        return analyze_scope_changes(request)
+
+    except ValueError as error:
+        raise HTTPException(
+            status_code=422,
+            detail=str(error)
+        )
+
+    except RuntimeError as error:
+        raise HTTPException(
+            status_code=503,
+            detail=str(error)
+        )
+
+    except Exception as error:
+        logger.exception("Unexpected scope analysis error.")
+
+        raise HTTPException(
+            status_code=500,
+            detail="An unexpected error occurred during scope analysis."
+        )   
+# =========================================================
+# REVIEWED SCOPE REPORT
+# =========================================================
+
+@app.post(
+    "/review-scope-changes",
+    response_model=ReviewedScopeReport
+)
+async def review_scope_changes(
+    request: ScopeReviewRequest
+):
+    """
+    Apply user corrections and manual entries
+    to the original AI scope analysis.
+    """
+
+    try:
+        return build_reviewed_scope_report(request)
+
+    except ValueError as error:
+        raise HTTPException(
+            status_code=422,
+            detail=str(error)
+        )
+
+    except Exception:
+        logger.exception(
+            "Unexpected scope review error."
+        )
+
+        raise HTTPException(
+            status_code=500,
+            detail={
+                "error": "SCOPE_REVIEW_FAILED",
+                "message": (
+                    "Unable to generate the reviewed scope report. "
+                    "Please try again."
+                )
+            }
+        )     
+@app.post(
+    "/analyze-scope-impact",
+    response_model=ScopeImpactAnalysis
+)
+async def analyze_scope_impact_route(
+    request: ScopeImpactRequest
+):
+    try:
+        return generate_scope_impact(request)
+
+    except ValueError as error:
+        raise HTTPException(
+            status_code=422,
+            detail=str(error)
+        )
+
+    except RuntimeError as error:
+        raise HTTPException(
+            status_code=503,
+            detail=str(error)
+        )
+
+    except Exception:
+        logger.exception(
+            "Unexpected scope impact analysis error."
+        )
+
+        raise HTTPException(
+            status_code=500,
+            detail={
+                "error": "SCOPE_IMPACT_ANALYSIS_FAILED",
+                "message": (
+                    "Unable to analyze scope impact. "
+                    "Please try again."
+                )
+            }
+        )  
+@app.post(
+    "/integrate-client-responses",
+    response_model=ClientResponseResult
+)
+async def integrate_client_responses_route(
+    request: ClientResponseRequest
+):
+    try:
+        return process_client_responses(request)
+
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error))
+
+    except RuntimeError as error:
+        raise HTTPException(status_code=503, detail=str(error))
+
+    except Exception:
+        logger.exception(
+            "Unexpected client response integration error."
+        )
+        raise HTTPException(
+            status_code=500,
+            detail={
+                "error": "CLIENT_RESPONSE_INTEGRATION_FAILED",
+                "message": (
+                    "Unable to integrate client responses. "
+                    "Please try again."
+                )
+            }
+        )   
+@app.post(
+    "/generate-acceptance-criteria",
+    response_model=AcceptanceCriteriaResult
+)
+async def generate_acceptance_criteria_route(
+    request: AcceptanceCriteriaRequest
+):
+    try:
+        return build_acceptance_criteria(request)
+
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error))
+
+    except RuntimeError as error:
+        raise HTTPException(status_code=503, detail=str(error))
+
+    except Exception:
+        logger.exception(
+            "Unexpected acceptance criteria generation error."
+        )
+        raise HTTPException(
+            status_code=500,
+            detail={
+                "error": "ACCEPTANCE_CRITERIA_GENERATION_FAILED",
+                "message": (
+                    "Unable to generate acceptance criteria. "
+                    "Please try again."
+                )
+            }
+        )   
+# =========================================================
+# GENERATE UPDATED PROJECT BRIEF
+# =========================================================
+
+@app.post(
+    "/generate-updated-brief",
+    response_model=UpdatedBriefResult
+)
+async def generate_updated_brief_route(
+    request: UpdatedBriefRequest
+):
+    try:
+        # Generate a new brief using the updated client request.
+        updated_brief = generate_project_brief(
+            request.scope_request.updated_request
+        )
+
+        return UpdatedBriefResult(
+            original_brief=request.scope_request.original_brief,
+            updated_brief=updated_brief,
+            reviewed_scope_report=request.reviewed_report,
+            scope_impact_analysis=request.impact_analysis,
+        )
+
+    except ValueError as error:
+        raise HTTPException(
+            status_code=422,
+            detail=str(error)
+        )
+
+    except RuntimeError as error:
+        raise HTTPException(
+            status_code=503,
+            detail=str(error)
+        )
+
+    except Exception:
+        logger.exception(
+            "Unexpected updated brief generation error."
+        )
+
+        raise HTTPException(
+            status_code=500,
+            detail={
+                "error": "UPDATED_BRIEF_GENERATION_FAILED",
+                "message": (
+                    "Unable to generate the updated project brief. "
+                    "Please try again."
+                )
+            }
+        )        

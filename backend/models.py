@@ -202,3 +202,230 @@ class ProjectBrief(BaseModel):
     )
 
     client_questions: list[ClientQuestion]
+# =========================================================
+# CLIENT RESPONSE INTEGRATION
+# =========================================================
+
+class ClientResponse(BaseModel):
+    question: str
+    answer: str
+
+
+class ClientResponseRequest(BaseModel):
+    project_brief: ProjectBrief
+    responses: list[ClientResponse]
+
+
+class ClientResponseOutcome(BaseModel):
+    question: str
+    answer: str
+
+    status: Literal[
+        "resolved",
+        "partially_resolved",
+        "unresolved",
+    ]
+
+    explanation: str
+
+    updated_requirement: RequirementItem | None = None
+
+
+class ClientResponseResult(BaseModel):
+    updated_brief: ProjectBrief
+
+    response_outcomes: list[ClientResponseOutcome]    
+# ==========================================
+# SCOPE CHANGE DETECTION
+# ==========================================
+
+class ScopeChangeItem(BaseModel):
+
+    original_requirement: str | None = None
+    updated_requirement: str | None = None
+
+    original_evidence: list[str] = Field(
+        default_factory=list
+    )
+
+    updated_evidence: list[str] = Field(
+        default_factory=list
+    )
+
+    explanation: str
+
+    
+
+
+class ScopeChangeAnalysis(BaseModel):
+
+    added: list[ScopeChangeItem] = Field(
+        default_factory=list
+    )
+
+    modified: list[ScopeChangeItem] = Field(
+        default_factory=list
+    )
+
+    explicitly_removed: list[ScopeChangeItem] = Field(
+        default_factory=list
+    )
+
+    unchanged: list[ScopeChangeItem] = Field(
+        default_factory=list
+    )
+
+
+class ScopeChangeRequest(BaseModel):
+
+    original_request: str = Field(
+        min_length=20,
+        max_length=12000
+    )
+
+    original_brief: ProjectBrief
+
+    updated_request: str = Field(
+        min_length=20,
+        max_length=12000
+    )
+
+    @field_validator("original_request", "updated_request")
+    @classmethod
+    def validate_scope_request(cls, value):
+
+        text = value.strip()
+
+        if not text or not any(char.isalpha() for char in text):
+            raise ValueError(
+                "Please provide a meaningful project request."
+            )
+
+        return value   
+
+# =========================================================
+# REVIEWED SCOPE REPORT
+# =========================================================
+
+class ScopeCorrection(BaseModel):
+    category: Literal[
+        "added",
+        "modified",
+        "explicitly_removed",
+        "unchanged",
+    ] | None = None
+
+    incorrect: bool = False
+
+
+class ManualScopeChange(BaseModel):
+    category: Literal[
+        "added",
+        "modified",
+        "explicitly_removed",
+    ]
+
+    original_requirement: str = ""
+    updated_requirement: str
+    explanation: str
+    source: Literal["user_added"] = "user_added"
+
+
+class ScopeReviewRequest(BaseModel):
+    scope_request: ScopeChangeRequest
+    ai_analysis: ScopeChangeAnalysis
+    corrections: dict[str, ScopeCorrection] = Field(
+        default_factory=dict
+    )
+    manual_changes: list[ManualScopeChange] = Field(
+        default_factory=list
+    )
+
+
+class ReviewedScopeReport(BaseModel):
+    original_ai_analysis: ScopeChangeAnalysis
+
+    reviewed_added: list[ScopeChangeItem] = Field(
+        default_factory=list
+    )
+    reviewed_modified: list[ScopeChangeItem] = Field(
+        default_factory=list
+    )
+    reviewed_explicitly_removed: list[ScopeChangeItem] = Field(
+        default_factory=list
+    )
+    reviewed_unchanged: list[ScopeChangeItem] = Field(
+        default_factory=list
+    )
+
+    rejected_findings: list[ScopeChangeItem] = Field(
+        default_factory=list
+    )
+
+
+# =========================================================
+# SCOPE IMPACT ANALYSIS
+# =========================================================
+
+class ImpactAssessment(BaseModel):
+    impact_level: Literal[
+        "high",
+        "medium",
+        "low",
+        "undetermined",
+    ]
+
+    assessment: str
+
+    affected_changes: list[str] = Field(
+        default_factory=list
+    )
+
+    evidence: list[str] = Field(
+        default_factory=list
+    )
+
+
+class ScopeImpactAnalysis(BaseModel):
+    budget_impact: ImpactAssessment
+    timeline_impact: ImpactAssessment
+    complexity_impact: ImpactAssessment
+    resource_impact: ImpactAssessment
+
+
+class ScopeImpactRequest(BaseModel):
+    original_request: str
+    updated_request: str
+    reviewed_report: ReviewedScopeReport
+# =========================================================
+# UPDATED PROJECT BRIEF GENERATION
+# =========================================================
+
+class UpdatedBriefRequest(BaseModel):
+    scope_request: ScopeChangeRequest
+    reviewed_report: ReviewedScopeReport
+    impact_analysis: ScopeImpactAnalysis
+
+
+class UpdatedBriefResult(BaseModel):
+    original_brief: ProjectBrief
+    updated_brief: ProjectBrief
+    reviewed_scope_report: ReviewedScopeReport
+    scope_impact_analysis: ScopeImpactAnalysis    
+# =========================================================
+# ACCEPTANCE CRITERIA GENERATION
+# =========================================================
+
+class AcceptanceCriterion(BaseModel):
+    requirement: str
+    criterion: str
+    verification_method: str
+    evidence: str
+
+
+class AcceptanceCriteriaRequest(BaseModel):
+    project_brief: ProjectBrief
+
+
+class AcceptanceCriteriaResult(BaseModel):
+    acceptance_criteria: list[AcceptanceCriterion]     

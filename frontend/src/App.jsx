@@ -1240,10 +1240,10 @@ You don't need to have all the answers yet. BriefReady will help identify what's
             </div>
            {/* HOW IT WORKS */}
 
-\<div className="how-it-works">
+<div className="how-it-works">
 
-&#x20; \<div className="how-heading">
-&#x20;   \<span className="step-label">SIMPLE WORKFLOW\</span>
+<div className="how-heading">
+<span className="step-label">SIMPLE WORKFLOW</span>
 
 
 <h2>Clarity at every stage.</h2>
@@ -1253,9 +1253,9 @@ You don't need to have all the answers yet. BriefReady will help identify what's
 </p>
 
 
-&#x20; \</div>
+</div>
 
-&#x20; \<div className="steps-grid">
+<div className="steps-grid">
 
 
 <div className="step-card">
@@ -1298,18 +1298,18 @@ You don't need to have all the answers yet. BriefReady will help identify what's
 </div>
 
 
-&#x20; \</div>
+</div>
 
-\</div>
+</div>
 
 {/* ROUND 3 FEATURES */}
 
-\<section className="advanced-features">
+<section className="advanced-features">
 
-&#x20; \<div className="how-heading">
-&#x20;   \<span className="step-label">
-&#x20;     MORE THAN REQUIREMENT ANALYSIS
-&#x20;   \</span>
+<div className="how-heading">
+<span className="step-label">
+     MORE THAN REQUIREMENT ANALYSIS
+   </span>
 
 
 <h2>Keep your projects on track.</h2>
@@ -1320,9 +1320,9 @@ You don't need to have all the answers yet. BriefReady will help identify what's
 </p>
 
 
-&#x20; \</div>
+</div>
 
-&#x20; \<div className="advanced-features-grid">
+<div className="advanced-features-grid">
 
 <article className="advanced-feature-card">
   <span className="advanced-feature-number">01</span>
@@ -1367,11 +1367,11 @@ You don't need to have all the answers yet. BriefReady will help identify what's
 </article>
 
 
-&#x20; \</div>
+</div>
 
-\</section>
+</section>
 
-\</section> )}
+</section> )}
 
 {/* REQUEST HISTORY */}
 
@@ -1453,7 +1453,7 @@ You don't need to have all the answers yet. BriefReady will help identify what's
 )}
 
 
-\</section>
+</section>
 
 )}
 

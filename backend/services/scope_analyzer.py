@@ -5,6 +5,7 @@ from models import (
     ScopeChangeRequest,
     ScopeChangeAnalysis,
     ScopeChangeItem,
+    ProjectBrief,
 )
 
 from services.brief_generator import (

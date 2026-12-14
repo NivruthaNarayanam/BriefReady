@@ -274,6 +274,9 @@ class ScopeChangeAnalysis(BaseModel):
     unchanged: list[ScopeChangeItem] = Field(
         default_factory=list
     )
+    not_addressed: list[ScopeChangeItem] = Field(
+        default_factory=list
+    )
 
 
 class ScopeChangeRequest(BaseModel):
@@ -313,6 +316,7 @@ class ScopeCorrection(BaseModel):
         "modified",
         "explicitly_removed",
         "unchanged",
+        "not_addressed",
     ] | None = None
 
     incorrect: bool = False
@@ -357,6 +361,9 @@ class ReviewedScopeReport(BaseModel):
     reviewed_unchanged: list[ScopeChangeItem] = Field(
         default_factory=list
     )
+    reviewed_not_addressed: list[ScopeChangeItem] = Field(
+    default_factory=list
+)
 
     rejected_findings: list[ScopeChangeItem] = Field(
         default_factory=list

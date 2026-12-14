@@ -372,9 +372,75 @@ async def generate_updated_brief_route(
     request: UpdatedBriefRequest
 ):
     try:
+        print(
+            "REVIEWED NOT ADDRESSED:",
+            [
+                item.original_requirement
+                for item in request.reviewed_report.reviewed_not_addressed
+            ]
+        )
+
         # Generate a new brief using the updated client request.
         updated_brief = generate_project_brief(
             request.scope_request.updated_request
+        )
+
+        # Preserve original confirmed requirements that
+        # were not addressed in the updated request.
+
+        import re
+
+        def normalize_requirement(text):
+            return re.sub(
+                r"[^\w₹]+",
+                " ",
+                str(text).lower()
+            ).strip()
+
+        existing_requirements = {
+            normalize_requirement(item.text)
+            for item in updated_brief.confirmed_requirements
+        }
+
+        original_requirements = {
+            normalize_requirement(item.text): item
+            for item in request.scope_request.original_brief.confirmed_requirements
+        }
+
+        for item in request.reviewed_report.reviewed_not_addressed:
+
+            requirement_text = (
+                item.original_requirement or ""
+            ).strip()
+
+            requirement_key = normalize_requirement(
+                requirement_text
+            )
+
+            if (
+                not requirement_key
+                or requirement_key in existing_requirements
+            ):
+                continue
+
+            original_requirement = original_requirements.get(
+                requirement_key
+            )
+
+            if original_requirement:
+
+                updated_brief.confirmed_requirements.append(
+                    original_requirement.model_copy(deep=True)
+                )
+
+                existing_requirements.add(requirement_key)
+
+        print(
+            "FINAL CONFIRMED REQUIREMENTS:",
+            [
+                item.text
+                for item in updated_brief.confirmed_requirements
+            ]
         )
 
         return UpdatedBriefResult(
@@ -410,4 +476,4 @@ async def generate_updated_brief_route(
                     "Please try again."
                 )
             }
-        )        
+        )

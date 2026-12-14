@@ -52,11 +52,36 @@ STRICT RULES:
     supplied confirmed requirement texts.
 
 11. Return valid JSON matching the requested schema.
-12. Do not introduce additional functionality that is
-    not explicitly supported by the confirmed requirement
-    or its evidence. Do not assume features such as deletion,
-    downloads, payment triggers, or automatic notifications
-    unless explicitly specified.
+
+12. STRICT EVIDENCE-GROUNDED GENERATION:
+
+    - Every acceptance criterion must verify only what
+      the corresponding confirmed requirement explicitly
+      establishes.
+
+    - Do not convert reasonable implementation assumptions
+      into mandatory acceptance conditions.
+
+    - Do not introduce additional features, user actions,
+      system behavior, technical architecture, or
+      implementation constraints.
+
+    - Verification methods must describe how to verify
+      the stated requirement without introducing new
+      functionality.
+
+    - Do not assume unique IDs, confirmation messages,
+      database structures, deletion operations, specific
+      browsers, or authentication mechanisms unless
+      explicitly supported by the requirement.
+
+    - When a requirement does not provide enough detail
+      for a specific measurable condition, generate a
+      conservative criterion and identify the limitation
+      in the verification method.
+
+    - Prefer simple, directly testable criteria over
+      elaborate implementation-specific criteria.
 """
 
 
@@ -178,6 +203,24 @@ def validate_acceptance_criteria(result, request):
             )
 
         seen.add(key)
+
+        # Ensure every confirmed requirement has at least
+    # one generated acceptance criterion.
+
+    covered_requirements = {
+        item.requirement
+        for item in result.acceptance_criteria
+    }
+
+    missing_requirements = (
+        set(confirmed_requirements) - covered_requirements
+    )
+
+    if missing_requirements:
+        raise ValueError(
+            "Acceptance criteria are missing for confirmed "
+            f"requirements: {sorted(missing_requirements)}"
+        )
 
     return result
 

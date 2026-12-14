@@ -118,10 +118,35 @@ Do not:
 - Treat existing resources as functional requirements.
 - Treat missing information as a confirmed requirement.
 
-Combine closely related capabilities when appropriate.
+REQUIREMENT GRANULARITY:
 
-For example, browsing and viewing available products can
-be represented as one concise requirement.
+Represent each independently changeable capability,
+functionality, responsibility, quality expectation,
+restriction, and project constraint as a separate
+confirmed requirement.
+
+Do not combine requirements merely because they:
+- Belong to the same user role.
+- Appear in the same sentence.
+- Relate to the same feature or workflow.
+- Are performed by the same person.
+
+Separate requirements whenever they could independently
+be added, modified, removed, or retained.
+
+For example:
+- Creating events.
+- Updating event details.
+- Managing participant registrations.
+
+These must be represented as three separate requirements.
+
+Closely related actions may be combined only when they
+form one inseparable capability and would not reasonably
+change independently.
+
+Preserve the original meaning and provide exact supporting
+evidence for every requirement.
 
 IMPORTANT:
 If a requested feature has an undecided implementation

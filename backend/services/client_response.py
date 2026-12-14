@@ -248,6 +248,36 @@ def validate_client_response_result(
                 "Partially resolved or unresolved responses "
                 "cannot introduce confirmed requirements."
             )
+            # Ensure every resolved client response is reflected
+    # in the updated project's confirmed requirements.
+
+    existing_requirement_texts = {
+        " ".join(item.text.lower().split())
+        for item in result.updated_brief.confirmed_requirements
+    }
+
+    for outcome in result.response_outcomes:
+
+        if (
+            outcome.status == "resolved"
+            and outcome.updated_requirement is not None
+        ):
+
+            requirement = outcome.updated_requirement
+
+            requirement_key = " ".join(
+                requirement.text.lower().split()
+            )
+
+            if requirement_key not in existing_requirement_texts:
+
+                result.updated_brief.confirmed_requirements.append(
+                    requirement.model_copy(deep=True)
+                )
+
+                existing_requirement_texts.add(
+                    requirement_key
+                )
 
     updated_brief = result.updated_brief
 

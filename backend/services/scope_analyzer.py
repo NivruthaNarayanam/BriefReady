@@ -1,20 +1,27 @@
 import json
 import logging
 import time
-
 from models import (
     ScopeChangeRequest,
     ScopeChangeAnalysis,
+    ScopeChangeItem,
 )
 
 from services.brief_generator import (
-    client,
+    API_KEY,
+    genai,
+    types,
     groq_client,
     MODEL,
     FALLBACK_MODEL,
     GROQ_MODEL,
     evidence_is_grounded,
     is_temporary_api_error,
+)
+# Dedicated Gemini client for Scope Change Detection
+scope_client = genai.Client(
+    api_key=API_KEY,
+    http_options=types.HttpOptions(timeout=60000)
 )
 
 
@@ -49,136 +56,48 @@ def make_groq_schema_strict(schema):
 # SCOPE CHANGE SYSTEM PROMPT
 # =========================================================
 
-SCOPE_CHANGE_SYSTEM_PROMPT = """
-You are BriefReady, an evidence-based project scope
-change analysis system.
+SCOPE_CHANGE_SYSTEM_PROMPT ='''You are BriefReady, an evidence-based project scope change analysis system.
 
-Compare the original project request and original
-structured brief against the updated client request.
+Compare the ORIGINAL CLIENT REQUEST with the UPDATED CLIENT REQUEST to identify changes in project requirements.
 
-Classify requirements into exactly four categories:
+Classify requirements into exactly five categories:
 
 1. ADDED
-   New requirements explicitly introduced in the
-   updated request.
-
 2. MODIFIED
-   Existing requirements whose meaning, functionality,
-   constraints or expectations have changed.
-
-3. EXPLICITLY REMOVED
-   Requirements explicitly withdrawn, cancelled,
-   discontinued or rejected by the client.
-
+3. EXPLICITLY_REMOVED
 4. UNCHANGED
-   Requirements that remain semantically equivalent.
+5. NOT_ADDRESSED
 
-IMPORTANT RULES:
+Follow the category definitions and classification rules provided in the user's comparison instructions.
 
-- Do not invent requirements.
-- Do not treat paraphrasing as a scope change.
-- NEVER classify an omitted requirement as removed.
-- Removal requires an explicit statement of withdrawal.
-- Preserve the meaning of the client's statements.
-- Every classification must include supporting evidence.
-- Evidence must be copied exactly from its source.
-- Never fabricate quotations.
-- Do not invent budget or timeline estimates.
+CORE RULES:
 
-EXPLICIT REMOVAL RULES:
+- Never invent requirements, evidence, assumptions, budgets, or timelines.
+- Never treat omission as explicit removal.
+- Explicit removal requires a clear withdrawal statement referring to the specific original requirement.
+- Do not classify a requirement as removed based on an unrelated statement.
+- Preserve genuinely unchanged functionality when independent functionality is added.
+- Separate independent requirements and constraints.
+- Never duplicate a logical requirement across categories.
+- Do not force a classification when evidence is insufficient.
 
-A requirement is EXPLICITLY REMOVED only when the
-updated request clearly communicates that the specific
-functionality is no longer wanted, required, supported,
-included or intended.
+EVIDENCE INTEGRITY:
 
-Examples:
-
-Original: Sellers should manage their products.
-Updated: Sellers should no longer manage their products.
-Classification: EXPLICITLY REMOVED.
-
-Original: The platform should support online payments.
-Updated: We have decided to remove online payments.
-Classification: EXPLICITLY REMOVED.
-
-Original: The website should include notifications.
-Updated: Notifications are no longer required.
-Classification: EXPLICITLY REMOVED.
-
-IMPORTANT COUNTEREXAMPLES:
-
-Original: Sellers should manage their products.
-Updated: The website should be completed within 8 weeks.
-Classification: Do NOT classify seller management as removed.
-It was simply omitted.
-
-Original: The platform should support online payments.
-Updated: The platform should support cash on delivery.
-Classification: Do not automatically assume online payments
-were removed. Identify the actual change only when the
-client explicitly withdraws the original functionality.
-
-- The withdrawal statement must refer to the specific
-  requirement being removed.
-- An unrelated removal statement cannot justify removing
-  another requirement.
-- If removal is ambiguous, do not classify it as removed.
-
-CLASSIFICATION RULES:
-
-- Each logical requirement must appear in only ONE category.
-- Never duplicate a requirement across categories.
-- If an existing requirement is expanded with additional
-  functionality, classify it as MODIFIED, not ADDED.
-  - IMPORTANT: If an existing requirement is expanded by
-  adding another option, channel, method or capability,
-  classify the entire change as MODIFIED.
-
-- Do not separately classify the newly added component
-  as ADDED when it is part of an existing modified
-  requirement.
-
-Example:
-
-Original: Email notifications should be sent to students.
-
-Updated: Notifications should be sent through both
-email and SMS.
-
-Correct:
-MODIFIED: Email notifications expanded to email and SMS.
-
-Incorrect:
-ADDED: SMS notifications.
-MODIFIED: Email notifications expanded to email and SMS.
-- If an existing requirement is narrowed or its constraints
-  change, classify it as MODIFIED.
-- Analyse combined requirements as separate logical
-  functionalities when appropriate.
-- Do not mark an entire combined requirement as unchanged
-  when only part of it remains unchanged.
-- When functionality is explicitly replaced, classify the
-  withdrawn functionality as EXPLICITLY REMOVED and the
-  replacement functionality as ADDED.
-- Preserve genuinely unchanged parts separately.
-
-EVIDENCE RULES:
-
+- Use only the ORIGINAL CLIENT REQUEST and UPDATED CLIENT REQUEST as evidence sources.
+- Copy evidence verbatim as continuous quotations.
+- Never paraphrase, reconstruct, shorten, or combine quotations from separate passages.
 - Original evidence must come from the original request.
 - Updated evidence must come from the updated request.
-- Added requirements require updated evidence.
-- Modified requirements require evidence from both requests.
-- Removed requirements require evidence from both requests.
-- Unchanged requirements require evidence from both requests.
-- For explicit removal, updated evidence MUST contain the
-  actual withdrawal statement, not an unrelated sentence
-  or the entire updated request.
-- Never fabricate, paraphrase or combine quotations.
+- Follow the category-specific evidence requirements in the comparison instructions.
+- Never use the original structured brief or generated content as classification evidence.
 
-Return only valid JSON matching the requested schema.
-"""
+OUTPUT:
 
+Return the complete analysis as valid JSON matching the supplied ScopeChangeAnalysis schema.
+
+Include all five classification categories, even when a category has no findings.
+Do not include explanations or text outside the JSON.
+'''
 # =========================================================
 # GEMINI GENERATION
 # =========================================================
@@ -195,7 +114,7 @@ def generate_scope_with_gemini(model, prompt):
     for attempt in range(MAX_ATTEMPTS):
 
         try:
-            return client.models.generate_content(
+            return scope_client.models.generate_content(
                 model=model,
                 contents=contents,
                 config={
@@ -225,6 +144,10 @@ def generate_scope_with_groq(prompt):
 
     schema = ScopeChangeAnalysis.model_json_schema()
     schema = make_groq_schema_strict(schema)
+    logger.warning(
+    "GROQ STRICT SCHEMA:\n%s",
+    json.dumps(schema, indent=2)
+)
 
     response = groq_client.chat.completions.create(
         model=GROQ_MODEL,
@@ -247,7 +170,7 @@ def generate_scope_with_groq(prompt):
             },
         },
         temperature=0.2,
-        max_completion_tokens=4000,
+        max_completion_tokens=6000,
     )
 
     result = response.choices[0].message.content
@@ -275,7 +198,8 @@ def build_scope_comparison_prompt(
     )
 
     return f"""
-Analyze the following project scope update.
+Analyze the project scope update by comparing the original
+and updated client requests.
 
 ORIGINAL CLIENT REQUEST:
 {scope_request.original_request}
@@ -286,62 +210,217 @@ ORIGINAL STRUCTURED PROJECT BRIEF:
 UPDATED CLIENT REQUEST:
 {scope_request.updated_request}
 
-Classify requirements into:
+Classify requirements into exactly these five categories:
 
-- added
-- modified
-- explicitly_removed
-- unchanged
+1. ADDED:
+A genuinely new, independent functionality, capability,
+constraint, or requirement introduced in the updated request
+that was not established in the original client request.
+
+2. MODIFIED:
+An existing requirement whose functionality, behavior,
+method, constraints, ownership, or expectations have changed.
+
+3. EXPLICITLY_REMOVED:
+An original requirement that the updated request explicitly
+withdraws or states is no longer required.
+
+4. UNCHANGED:
+An original requirement explicitly reaffirmed or clearly
+retained with the same meaning in the updated request.
+
+5. NOT_ADDRESSED:
+An original requirement that is neither reaffirmed,
+modified, nor explicitly removed in the updated request.
 
 EVIDENCE REQUIREMENTS:
 
-1. original_evidence must contain exact quotations from
-   the original client request.
+1. SOURCE RESTRICTION
+   - original_evidence must come exclusively from ORIGINAL CLIENT REQUEST.
+   - updated_evidence must come exclusively from UPDATED CLIENT REQUEST.
+   - The ORIGINAL STRUCTURED PROJECT BRIEF is supplementary context only.
+   - Never use generated acceptance criteria, deliverables,
+     recommendations, summaries, or other AI-generated content as evidence.
 
-2. updated_evidence must contain exact quotations from
-   the updated client request.
+2. EXACT QUOTATIONS
+   - Copy every evidence quotation verbatim.
+   - Each evidence entry must be a continuous passage from its source.
+   - Never paraphrase, summarize, reconstruct, shorten, or combine
+     text from separate passages.
+   - Never use ellipses, placeholders, or omitted words.
+   - Prefer complete sentences.
+   - If a sentence contains multiple independent requirements,
+     it may support separate classifications.
+   - Do not alter pronouns or wording to make a quotation
+     grammatically independent.
 
-3. Do not fabricate or paraphrase evidence.
+3. CATEGORY-SPECIFIC EVIDENCE
+   - Added: exact updated evidence is required.
+   - Modified: exact original and updated evidence are required.
+   - Explicitly removed: exact original evidence and exact
+     updated evidence explicitly establishing withdrawal are required.
+   - Unchanged: exact evidence from both requests is required.
+   - Not addressed: exact original evidence is required;
+     updated_evidence must be an empty list.
 
-4. Added requirements must have updated evidence.
+4. OMISSION AND WITHDRAWAL
+   - Omission alone never establishes explicit removal.
+   - An omitted original requirement must be classified
+     as not_addressed unless it is explicitly withdrawn.
+   - Determine omission by comparing both complete client requests.
+   - Never use unrelated updated-request text as evidence of omission.
+   - Never infer withdrawal from silence or changes to another requirement.
 
-5. Modified requirements must have both original and
-   updated evidence.
+5. ORIGINAL-SCOPE VERIFICATION
+   - An original requirement must be supported by the original
+     client request.
+   - Do not treat information appearing only in the original
+     structured brief as proof of original scope.
 
-6. Explicitly removed requirements must have evidence
-   showing the original requirement and its explicit
-   withdrawal in the updated request.
+REQUIREMENT DECOMPOSITION:
 
-7. Unchanged requirements must have evidence from both
-   requests.
+6. Identify and classify each independent requirement separately.
 
-8. Do not classify an omitted requirement as removed.
+7. Separate independent:
+   - Functionalities and capabilities.
+   - User roles and their responsibilities.
+   - Business rules and workflows.
+   - Budget and development timeline.
+   - Platform and device compatibility.
+   - Language and security requirements.
+   - Notification channels and payment methods.
 
-CLASSIFICATION REQUIREMENTS:
+8. When one existing requirement is accompanied by a new,
+   independent capability:
+   - Preserve the original functionality separately.
+   - Classify the new capability as added.
+   - Do not classify the original functionality as modified
+     unless it actually changes.
 
-9. Each logical requirement must appear in only one category.
+9. When an existing functionality changes its method,
+   behavior, constraints, or responsible role, classify
+   that functionality as modified.
 
-10. If an existing requirement is expanded with additional
-    functionality, classify it as modified.
+10. When an existing functionality is replaced:
+    - Verify that the original functionality is established
+      by the original client request.
+    - Classify it as modified if the underlying functionality
+      continues with a changed method or behavior.
+    - Classify it as explicitly_removed if it is withdrawn
+      without a replacement.
+    - Classify a genuinely independent new capability as added.
+    - Never classify the same logical requirement as both
+      modified and explicitly_removed.
 
-11. If a requirement changes its functionality, constraints,
-    timeline or expectations, classify it as modified.
+11. When responsibility transfers between roles:
+    - Classify the responsibility change as modified.
+    - Identify the previous and new responsible roles.
+    - Do not retain the old responsibility as unchanged.
 
-12. Do not classify a modified requirement as both added
-    and unchanged.
+12. When an existing workflow is replaced:
+    - Do not retain the discontinued workflow as unchanged.
+    - Preserve only the supported current workflow in the revised scope.
 
-13. Separate independent functionalities when one sentence
-    contains multiple requirements.
+13. Separate responsibilities belonging to different roles,
+    even when they appear in the same sentence.
 
-14. If functionality is explicitly replaced, identify the
-    withdrawn functionality as removed and the replacement
-    as added.
+14. Never assume functionality that the original request
+    does not establish.
 
-15. Do not invent requirements or assumptions.
+    For example, if administrators originally manage users,
+    products, and orders, and the updated request introduces
+    administrator approval of refunds:
+    - General administrator management may remain unchanged.
+    - Refund approval is added.
+    - Do not assume automatic refund processing existed originally.
+
+15. ATOMIC REQUIREMENT CLASSIFICATION:
+
+    - Every output item must represent exactly ONE
+      independent logical requirement.
+
+    - Split compound statements whenever they contain
+      multiple independently changeable requirements.
+
+    - Separate requirements by functionality, user role,
+      responsibility, business rule, constraint, or capability.
+
+    - Do not group requirements simply because they appear
+      in the same sentence or paragraph.
+
+    - Classify each independent requirement separately,
+      using its own original and updated evidence.
+
+    - If one part of a compound statement changes while
+      another part remains unchanged, classify each part
+      independently.
+
+    - Apply this rule consistently across all project domains,
+      including e-commerce, healthcare, education, finance,
+      food delivery, event management, and other applications.
+
+    - Preserve the original meaning and exact evidence
+      when decomposing requirements.
+
+    - Never create a requirement that is not supported
+      by the client requests.
+16A. BUDGET AND TIMELINE CLASSIFICATION:
+
+    - Always treat project budget and development timeline
+      as two independent requirements.
+
+    - Never combine budget and timeline into one
+      Modified finding, even when they appear in
+      the same sentence.
+
+    - If the budget changes while the timeline remains
+      the same:
+        - Classify budget as MODIFIED.
+        - Classify timeline as UNCHANGED.
+
+    - If the timeline changes while the budget remains
+      the same:
+        - Classify timeline as MODIFIED.
+        - Classify budget as UNCHANGED.
+
+    - If both change, classify each independently
+      as MODIFIED.
+
+    - Use separate original and updated evidence
+      quotations for each requirement.      
+
+CLASSIFICATION CONSISTENCY:
+
+16. Each logical requirement must appear in only one category.
+
+17. Every original confirmed requirement must be accounted
+    for exactly once in modified, explicitly_removed,
+    unchanged, or not_addressed.
+
+18. A requirement classified as modified must not also
+    appear as unchanged or explicitly_removed.
+
+19. Do not classify an original requirement as unchanged
+    merely because one part of it is reaffirmed.
+
+20. Cross-check all five categories for duplicate,
+    overlapping, or contradictory classifications.
+
+21. Do not force a classification when evidence is insufficient.
+    Never invent requirements, evidence, or assumptions.
+
+FINAL VERIFICATION:
+
+Before returning the JSON:
+- Verify every evidence quotation against its permitted source.
+- Verify that all independent original requirements are accounted for.
+- Verify that added requirements are genuinely new.
+- Verify that omissions are not classified as removals.
+- Verify that no logical requirement appears in multiple categories.
+- Verify that the revised classifications do not contradict each other.
 
 Return the complete analysis using the required JSON schema.
 """
-
 def contains_explicit_withdrawal(
     text: str,
     requirement: str
@@ -370,7 +449,6 @@ def contains_explicit_withdrawal(
     ]
 
     text_lower = text.lower()
-    requirement_lower = requirement.lower()
 
     has_withdrawal = any(
         re.search(pattern, text_lower)
@@ -380,25 +458,56 @@ def contains_explicit_withdrawal(
     if not has_withdrawal:
         return False
 
-    # Extract meaningful words from the original requirement.
+    def normalize_words(value):
+        words = re.findall(
+            r"\b[a-z0-9]+\b",
+            value.lower()
+        )
+
+        normalized = set()
+
+        word_map = {
+            "cancellation": "cancel",
+            "cancellations": "cancel",
+            "cancelled": "cancel",
+            "registrations": "registration",
+        }
+
+        for word in words:
+            word = word_map.get(word, word)
+
+            if word.endswith("s") and len(word) > 3:
+                word = word[:-1]
+
+            normalized.add(word)
+
+        return normalized
+
     stop_words = {
         "the", "a", "an", "is", "are", "should",
         "must", "will", "shall", "and", "or",
         "to", "for", "of", "in", "on", "with",
-        "their", "its", "be", "have", "has"
+        "their", "its", "be", "have", "has",
+        "able", "during", "checkout", "students",
+        "customers", "apply"
     }
 
-    requirement_words = {
-        word for word in re.findall(r"\b[a-z0-9]+\b", requirement_lower)
-        if len(word) > 2 and word not in stop_words
-    }
-
-    text_words = set(
-        re.findall(r"\b[a-z0-9]+\b", text_lower)
+    requirement_words = (
+        normalize_words(requirement) - stop_words
     )
 
-    # Require at least one meaningful matching word.
-    return bool(requirement_words & text_words)
+    text_words = normalize_words(text)
+
+    if not requirement_words:
+        return False
+
+    matching_words = requirement_words & text_words
+
+    overlap_ratio = (
+        len(matching_words) / len(requirement_words)
+    )
+
+    return overlap_ratio >= 0.5
 # =========================================================
 # EVIDENCE VALIDATION
 # =========================================================
@@ -416,6 +525,7 @@ def validate_scope_evidence(
         "modified": analysis.modified,
         "explicitly_removed": analysis.explicitly_removed,
         "unchanged": analysis.unchanged,
+        "not_addressed": analysis.not_addressed,
     }
 
     valid_removed = []
@@ -424,22 +534,12 @@ def validate_scope_evidence(
 
         for item in items:
 
+            # Validate required evidence for each category.
             if category == "added":
 
                 if not item.updated_evidence:
                     raise ValueError(
                         "Added requirements must include updated evidence."
-                    )
-
-            elif category == "explicitly_removed":
-
-                if (
-                    not item.original_evidence
-                    or not item.updated_evidence
-                ):
-                    raise ValueError(
-                        "Removed requirements must include evidence "
-                        "from both requests."
                     )
 
             elif category in ("modified", "unchanged"):
@@ -451,6 +551,18 @@ def validate_scope_evidence(
                     raise ValueError(
                         f"{category} requirements must include "
                         "evidence from both requests."
+                    )
+
+            elif category == "not_addressed":
+
+                if not item.original_evidence:
+                    raise ValueError(
+                        "Not-addressed requirements must include original evidence."
+                    )
+
+                if item.updated_evidence:
+                    raise ValueError(
+                        "Not-addressed requirements must not claim updated evidence."
                     )
 
             # Validate original evidence.
@@ -475,28 +587,177 @@ def validate_scope_evidence(
                         f"Invalid updated evidence in {category}: {quote}"
                     )
 
-            # Validate explicit withdrawals.
+            # Validate explicitly removed requirements.
             if category == "explicitly_removed":
 
+                if (
+                    not item.original_requirement
+                    or not item.original_evidence
+                    or not item.updated_evidence
+                ):
+                    continue
+
+                # Ensure the original requirement is supported
+                # by its original evidence.
+                import re
+
+                stop_words = {
+                    "the", "and", "for", "with", "that",
+                    "this", "should", "must", "will",
+                    "shall", "from", "into", "their",
+                    "have", "has", "been", "being",
+                    "were", "was", "are", "can", "could",
+                    "would", "could", "used"
+                }
+
+                requirement_words = {
+                    word
+                    for word in re.findall(
+                        r"\b[a-z0-9]+\b",
+                        item.original_requirement.lower()
+                    )
+                    if len(word) > 2 and word not in stop_words
+                }
+
+                evidence_words = set(
+                    re.findall(
+                        r"\b[a-z0-9]+\b",
+                        " ".join(item.original_evidence).lower()
+                    )
+                )
+
+                # Every meaningful term in the removed
+                # requirement must be supported by its
+                # original evidence.
+                if (
+                    not requirement_words
+                    or not requirement_words.issubset(evidence_words)
+                ):
+                    continue
+
+                # Check whether the updated request explicitly
+                # withdraws this specific original requirement.
                 withdrawal_found = any(
                     contains_explicit_withdrawal(
                         quote,
-                        item.original_requirement or ""
+                        item.original_requirement
                     )
                     for quote in item.updated_evidence
                 )
 
-                if withdrawal_found:
+                if not withdrawal_found:
+                    continue
 
-                    if not item.updated_requirement:
-                        item.updated_requirement = " ".join(
-                            item.updated_evidence
-                        )
+                if not item.updated_requirement:
+                    item.updated_requirement = " ".join(
+                        item.updated_evidence
+                    )
 
-                    valid_removed.append(item)
+                valid_removed.append(item)
 
     # Discard unsupported removal classifications.
     analysis.explicitly_removed = valid_removed
+
+    return analysis
+def normalize_text(text):
+    """Normalize text for requirement comparison."""
+
+    import re
+
+    return re.sub(
+        r"[^\w₹]+",
+        " ",
+        str(text).lower()
+    ).split()
+def validate_original_requirement_coverage(
+    analysis: ScopeChangeAnalysis,
+    original_brief: ProjectBrief,
+) -> ScopeChangeAnalysis:
+
+    """
+    Ensure every atomic confirmed original requirement
+    is represented in the scope comparison.
+    """
+
+    print(">>> ORIGINAL REQUIREMENT COVERAGE VALIDATOR EXECUTED <<<")
+
+    categories = [
+        analysis.modified,
+        analysis.explicitly_removed,
+        analysis.unchanged,
+        analysis.not_addressed,
+    ]
+    print(
+    "COVERAGE INPUT:",
+    len(original_brief.confirmed_requirements),
+    "original requirements;",
+    len(analysis.not_addressed),
+    "already not addressed"
+)
+
+    def normalize_requirement(value):
+        return " ".join(normalize_text(value))
+
+    logger.info(
+        "COVERAGE CHECK: Original requirements=%d | Not addressed before validation=%d",
+        len(original_brief.confirmed_requirements),
+        len(analysis.not_addressed)
+    )
+
+    for requirement in original_brief.confirmed_requirements:
+
+        requirement_text = normalize_requirement(
+            requirement.text
+        )
+
+        if not requirement_text or not requirement.evidence.strip():
+            continue
+
+        already_classified = False
+
+        for items in categories:
+
+            for item in items:
+
+                if not item.original_requirement:
+                    continue
+
+                classified_text = normalize_requirement(
+                    item.original_requirement
+                )
+
+                if classified_text == requirement_text:
+                    already_classified = True
+                    break
+
+            if already_classified:
+                break
+
+        if not already_classified:
+
+            analysis.not_addressed.append(
+                ScopeChangeItem(
+                    original_requirement=requirement.text,
+                    updated_requirement=None,
+                    original_evidence=[requirement.evidence],
+                    updated_evidence=[],
+                    explanation=(
+                        "This original confirmed requirement "
+                        "was not reliably classified in the "
+                        "updated scope. It is retained as "
+                        "not addressed."
+                    )
+                )
+            )
+            logger.info(
+    "COVERAGE RESULT: Not-addressed requirements=%d | Items=%s",
+    len(analysis.not_addressed),
+    [item.original_requirement for item in analysis.not_addressed]
+)
+            print(
+    "COVERAGE OUTPUT:",
+    [item.original_requirement for item in analysis.not_addressed]
+)
 
     return analysis
 # =========================================================
@@ -518,6 +779,7 @@ def validate_no_duplicate_classifications(
         "modified": analysis.modified,
         "explicitly_removed": analysis.explicitly_removed,
         "unchanged": analysis.unchanged,
+        "not_addressed": analysis.not_addressed,
     }
 
     for category, items in categories.items():
@@ -540,10 +802,10 @@ def validate_no_duplicate_classifications(
                 if previous_category != category:
 
                     raise ValueError(
-                        "Duplicate requirement classification: "
-                        f"the same updated requirement appears in "
-                        f"{previous_category} and {category}."
-                    )
+    "Duplicate requirement classification: "
+    f"'{normalized}' appears in "
+    f"{previous_category} and {category}."
+)
 
             else:
 
@@ -563,14 +825,19 @@ def validate_scope_analysis(
     """Run all backend validation checks."""
 
     analysis = validate_scope_evidence(
-        analysis,
-        scope_request.original_request,
-        scope_request.updated_request,
-    )
+    analysis,
+    scope_request.original_request,
+    scope_request.updated_request,
+)
+
+    analysis = validate_original_requirement_coverage(
+    analysis,
+    scope_request.original_brief,
+)
 
     analysis = validate_no_duplicate_classifications(
-        analysis
-    )
+    analysis
+)
 
     return analysis
 
@@ -596,7 +863,6 @@ def analyze_scope_changes(
     )
 
     last_error = None
-
     # -----------------------------------------------------
     # GEMINI PRIMARY AND FALLBACK
     # -----------------------------------------------------
@@ -635,7 +901,7 @@ def analyze_scope_changes(
             )
 
             logger.info(
-                "Scope analysis completed successfully using %s",
+                "SCOPE PROVIDER: Gemini | Model: %s | Status: SUCCESS",
                 model
             )
 
@@ -651,7 +917,10 @@ def analyze_scope_changes(
 
             last_error = error
 
-    # -----------------------------------------------------
+    logger.warning(
+        "Both Gemini models failed. Switching to Groq fallback."
+    )
+        # -----------------------------------------------------
     # GROQ FALLBACK
     # -----------------------------------------------------
 
@@ -675,7 +944,8 @@ def analyze_scope_changes(
         )
 
         logger.info(
-            "Scope analysis completed successfully using Groq."
+            "SCOPE PROVIDER: Groq | Model: %s | Status: SUCCESS",
+            GROQ_MODEL
         )
 
         return analysis

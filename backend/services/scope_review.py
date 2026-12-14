@@ -14,6 +14,7 @@ CATEGORY_FIELDS = {
     "modified": "reviewed_modified",
     "explicitly_removed": "reviewed_explicitly_removed",
     "unchanged": "reviewed_unchanged",
+    "not_addressed": "reviewed_not_addressed",
 }
 
 AI_CATEGORY_FIELDS = {
@@ -21,6 +22,7 @@ AI_CATEGORY_FIELDS = {
     "modified": "modified",
     "explicitly_removed": "explicitly_removed",
     "unchanged": "unchanged",
+    "not_addressed": "not_addressed",
 }
 
 
@@ -147,5 +149,7 @@ def build_reviewed_scope_report(
             reviewed["explicitly_removed"]
         ),
         reviewed_unchanged=reviewed["unchanged"],
+        reviewed_not_addressed=reviewed["not_addressed"],
         rejected_findings=rejected_findings,
+       
     )

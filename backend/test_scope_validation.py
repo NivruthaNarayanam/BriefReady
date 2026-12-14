@@ -133,3 +133,34 @@ with patch(
             print("TEST 4 PASSED: Provider failures handled safely.")
         else:
             print("TEST 4 FAILED:", error)
+# Test: Responsive design must not be accepted
+# as unchanged when absent from the updated request.
+
+fake_analysis = ScopeChangeAnalysis(
+    unchanged=[
+        ScopeChangeItem(
+            original_requirement="Responsive design",
+            updated_requirement="Responsive design",
+            original_evidence=[
+                "Develop a responsive online shopping website for handmade products."
+            ],
+            updated_evidence=[
+                "Develop a responsive online shopping website for handmade products."
+            ],
+            explanation="Unchanged requirement."
+        )
+    ]
+)
+
+try:
+    validate_scope_evidence(
+        fake_analysis,
+        original_request,
+        updated_request
+    )
+
+    print("FAILED: Invalid unchanged evidence was accepted.")
+
+except ValueError as error:
+    print("PASSED: Invalid unchanged evidence rejected.")
+    print(error)            

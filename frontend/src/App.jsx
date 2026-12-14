@@ -33,6 +33,7 @@ const ANALYSIS_STEPS = [
 function App() {
   const [requestText, setRequestText] = useState("");
   const [brief, setBrief] = useState(null);
+  console.log("CURRENT BRIEF STATE:", brief);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [copied, setCopied] = useState(false);
@@ -129,6 +130,8 @@ const integrateClientResponses = async () => {
     );
 
     const data = await response.json();
+    console.log("API RESPONSE:", data);
+console.log("Is response an object:", typeof data === "object");
 
     if (!response.ok) {
       const message =
@@ -1432,9 +1435,9 @@ You don't need to have all the answers yet. BriefReady will help identify what's
     </article>
 
   </div>
-
+</section>
 </section>   
-
+        )}
 
 
              
@@ -2465,6 +2468,10 @@ You don't need to have all the answers yet. BriefReady will help identify what's
               key: "unchanged",
               title: "Unchanged Requirements",
             },
+            {
+  key: "not_addressed",
+  title: "Not Addressed Requirements",
+},
           ].map((category) => {
 
             const items = scopeAnalysis[category.key] || [];
@@ -2533,6 +2540,9 @@ You don't need to have all the answers yet. BriefReady will help identify what's
                           <option value="unchanged">
                             Unchanged
                           </option>
+                          <option value="not_addressed">
+  Not Addressed
+</option>
                         </select>
 
                         <label className="scope-incorrect-label">
@@ -3033,20 +3043,14 @@ You don't need to have all the answers yet. BriefReady will help identify what's
 
     )}
 
-   </section>
-
-)}
-
+  
+                </section>
+      )}
 
         </section>
       )}
 
-      </section>
-    
-        )
-      }
       {/* FOOTER */}
-
       <footer className="footer">
 
         <div className="footer-inner">

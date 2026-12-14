@@ -31,27 +31,68 @@ logger = logging.getLogger(__name__)
 MAX_ATTEMPTS = 2
 def make_groq_schema_strict(schema):
     """
-    Make every object in a JSON schema compatible
-    with Groq strict structured output.
+    Convert a Pydantic JSON schema into a Groq-compatible
+    strict JSON schema by resolving references and removing
+    unsupported metadata.
     """
 
-    if isinstance(schema, dict):
+    definitions = schema.get("$defs", {})
 
-        if schema.get("type") == "object" or "properties" in schema:
-            schema["additionalProperties"] = False
+    def convert(node):
+        if isinstance(node, list):
+            return [convert(item) for item in node]
 
-            properties = schema.get("properties", {})
-            schema["required"] = list(properties.keys())
+        if not isinstance(node, dict):
+            return node
 
-        for value in schema.values():
-            make_groq_schema_strict(value)
+        # Resolve references to definitions.
+        if "$ref" in node:
+            ref_name = node["$ref"].split("/")[-1]
 
-    elif isinstance(schema, list):
+            if ref_name not in definitions:
+                raise ValueError(
+                    f"Unsupported schema reference: {node['$ref']}"
+                )
 
-        for item in schema:
-            make_groq_schema_strict(item)
+            resolved = convert(definitions[ref_name])
 
-    return schema
+            siblings = {
+                key: value
+                for key, value in node.items()
+                if key != "$ref"
+            }
+
+            if siblings:
+                resolved.update(convert(siblings))
+
+            return resolved
+
+        converted = {}
+
+        for key, value in node.items():
+
+            if key in {"$defs", "default", "title"}:
+                continue
+
+            converted[key] = convert(value)
+
+        # Enforce strict object schemas.
+        if converted.get("type") == "object":
+            properties = converted.get("properties", {})
+
+            converted["required"] = list(properties.keys())
+            converted["additionalProperties"] = False
+
+        return converted
+
+    strict_schema = convert(schema)
+
+    if strict_schema.get("type") != "object":
+        raise ValueError(
+            "ScopeChangeAnalysis schema must have an object at its root."
+        )
+
+    return strict_schema
 
 # =========================================================
 # SCOPE CHANGE SYSTEM PROMPT

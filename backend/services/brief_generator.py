@@ -671,13 +671,14 @@ def evidence_is_grounded(
     source: str
 ) -> bool:
     """
-    Validate evidence as a continuous quotation from
-    the original request.
+    Validate evidence against the original request.
 
-    Punctuation and formatting differences are ignored.
+    Supports:
+    1. Continuous quotations.
+    2. Role-based section headings followed by
+       individually grounded bullet-point evidence.
 
-    Words cannot be skipped, reordered, or combined
-    from separate passages.
+    Does not accept arbitrary paraphrases.
     """
 
     if not evidence or not source:
@@ -692,29 +693,55 @@ def evidence_is_grounded(
     evidence_text = " ".join(evidence_words)
     source_text = " ".join(source_words)
 
-    # Evidence must be a continuous normalized passage.
-    return evidence_text in source_text
+    # First, check for an exact continuous passage.
+    if evidence_text in source_text:
+        return True
 
+    # Handle role-based headings combined with bullet evidence.
+    if ":" in evidence:
+        heading, bullet = evidence.split(":", 1)
 
+        heading_words = normalize_text(heading)
+        bullet_words = normalize_text(bullet)
+
+        heading_text = " ".join(heading_words)
+        bullet_text = " ".join(bullet_words)
+
+        valid_heading_endings = (
+            "should be able to",
+            "must be able to",
+            "can",
+        )
+
+        valid_heading = any(
+            heading_text.endswith(ending)
+            for ending in valid_heading_endings
+        )
+
+        if (
+            valid_heading
+            and heading_text in source_text
+            and bullet_text
+            and bullet_text in source_text
+        ):
+            return True
+
+    return False
 def recover_evidence(
     evidence: str,
     original_request: str
 ) -> str:
     """
-    Recover an incomplete quotation only when:
+    Recover incomplete evidence using exact original sentences.
 
-    1. It is not already valid evidence.
-    2. It contains enough meaningful words.
-    3. All its words occur in order in one original sentence.
-    4. Exactly one sentence matches.
-
-    Never combine separate original sentences.
+    Recovery is permitted only when all evidence words occur
+    in order within exactly one original sentence.
     """
 
     if not evidence or not original_request:
         return evidence
 
-    # Preserve already valid quotations unchanged.
+    # Preserve evidence that is already valid.
     if evidence_is_grounded(
         evidence,
         original_request
@@ -723,7 +750,8 @@ def recover_evidence(
 
     evidence_words = normalize_text(evidence)
 
-    if not has_enough_meaningful_words(evidence_words):
+    # Avoid recovering extremely short or meaningless fragments.
+    if len(evidence_words) < 3:
         return evidence
 
     candidates = []
@@ -738,7 +766,7 @@ def recover_evidence(
         ):
             candidates.append(sentence)
 
-    # Only recover when exactly one sentence matches.
+    # Recover only when exactly one original sentence matches.
     if len(candidates) == 1:
 
         recovered = candidates[0]
@@ -747,7 +775,6 @@ def recover_evidence(
             recovered,
             original_request
         ):
-
             print(
                 "Recovered incomplete evidence:",
                 evidence,
@@ -757,9 +784,12 @@ def recover_evidence(
 
             return recovered
 
-    # Ambiguous or unsupported evidence remains unchanged.
-    return evidence
+    print(
+        "Evidence recovery unsuccessful:",
+        evidence
+    )
 
+    return evidence
 
 def recover_brief_evidence(
     brief: ProjectBrief,
@@ -837,9 +867,10 @@ def validate_brief_evidence(
             item.evidence,
             original_request
         ):
-            errors.append(
-                f"Invalid evidence for business objective: {item.text}"
-            )
+           errors.append(
+    f"Invalid evidence for confirmed requirement: {item.text} "
+    f"| Evidence received: {item.evidence!r}"
+)
 
     # Confirmed requirements
     for item in brief.confirmed_requirements:
@@ -849,8 +880,9 @@ def validate_brief_evidence(
             original_request
         ):
             errors.append(
-                f"Invalid evidence for confirmed requirement: {item.text}"
-            )
+    f"Invalid evidence for confirmed requirement: {item.text} "
+    f"| Evidence received: {item.evidence!r}"
+)
 
     # Unclear wording
     for item in brief.unclear_wording:

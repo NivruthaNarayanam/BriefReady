@@ -291,10 +291,26 @@ def generate_acceptance_criteria(request):
                     "Gemini fallback failed:",
                     repr(fallback_error)
                 )
-
     if groq_client is not None:
         try:
             schema = AcceptanceCriteriaResult.model_json_schema()
+
+            def enforce_strict_schema(node):
+                if isinstance(node, dict):
+                    if node.get("type") == "object" or "properties" in node:
+                        node["additionalProperties"] = False
+
+                        if "properties" in node:
+                            node["required"] = list(node["properties"].keys())
+
+                    for value in node.values():
+                        enforce_strict_schema(value)
+
+                elif isinstance(node, list):
+                    for item in node:
+                        enforce_strict_schema(item)
+
+            enforce_strict_schema(schema)
 
             response = groq_client.chat.completions.create(
                 model=GROQ_MODEL,

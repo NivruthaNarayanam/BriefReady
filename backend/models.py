@@ -2,6 +2,7 @@ from pydantic import BaseModel, Field, field_validator
 from typing import Literal
 
 
+
 # ==========================================
 # CLIENT REQUEST VALIDATION
 # ==========================================
@@ -424,11 +425,12 @@ class UpdatedBriefResult(BaseModel):
 # =========================================================
 
 class AcceptanceCriterion(BaseModel):
+    
+
     requirement: str
     criterion: str
     verification_method: str
     evidence: str
-
 
 class AcceptanceCriteriaRequest(BaseModel):
     project_brief: ProjectBrief

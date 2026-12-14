@@ -280,6 +280,19 @@ def validate_client_response_result(
                 )
 
     updated_brief = result.updated_brief
+        # Preserve all original questions except those fully resolved.
+    resolved_questions = {
+        " ".join(outcome.question.lower().split())
+        for outcome in result.response_outcomes
+        if outcome.status == "resolved"
+    }
+
+    updated_brief.client_questions = [
+        question.model_copy(deep=True)
+        for question in original_brief.client_questions
+        if " ".join(question.question.lower().split())
+        not in resolved_questions
+    ]
 
     # Preserve the original request.
     if (

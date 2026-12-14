@@ -144,7 +144,8 @@ console.log("Is response an object:", typeof data === "object");
     }
 
     setBrief(data.updated_brief);
-    setClientResponseOutcomes(data.response_outcomes);
+setClientAnswers({});
+setClientResponseOutcomes(data.response_outcomes);
 
   } catch (err) {
     if (err instanceof TypeError) {
@@ -266,8 +267,11 @@ const generateAcceptanceCriteria = async () => {
     }
 
     setLoading(true);
-    setError("");
-    setBrief(null);
+setError("");
+setBrief(null);
+setClientAnswers({});
+setClientResponseOutcomes([]);
+setClientResponseError("");
 
     try {
       const response = await fetch(
@@ -885,6 +889,9 @@ ${brief.original_request}
 
   const startNewBrief = () => {
     setBrief(null);
+    setClientAnswers({});
+setClientResponseOutcomes([]);
+setClientResponseError("");
     setRequestText("");
     setError("");
     setCopied(false);
@@ -925,6 +932,9 @@ setManualChangeForm({
 const openHistoryItem = (item) => {
   setRequestText(item.request);
   setBrief(item.brief);
+    setClientAnswers({});
+  setClientResponseOutcomes([]);
+  setClientResponseError("");
   setOriginalRequest(item.request);
   setOriginalBrief(
     JSON.parse(JSON.stringify(item.brief))
@@ -1228,219 +1238,225 @@ You don't need to have all the answers yet. BriefReady will help identify what's
               )}
 
             </div>
-            {/* ========================================
-    REQUEST HISTORY
-======================================== */}
+           {/\* HOW IT WORKS \*/}
+
+\<div className="how-it-works">
+
+&#x20; \<div className="how-heading">
+&#x20;   \<span className="step-label">SIMPLE WORKFLOW\</span>
+
+
+<h2>Clarity at every stage.</h2>
+
+<p>
+  Three steps between a client message and a structured brief.
+</p>
+
+
+&#x20; \</div>
+
+&#x20; \<div className="steps-grid">
+
+
+<div className="step-card">
+  <div className="step-card-top">
+    <span className="step-card-number">01</span>
+    <span className="step-card-icon">↗</span>
+  </div>
+
+  <h3>Submit a request</h3>
+
+  <p>
+    Paste the client's message or project description.
+  </p>
+</div>
+
+<div className="step-card">
+  <div className="step-card-top">
+    <span className="step-card-number">02</span>
+    <span className="step-card-icon">⌕</span>
+  </div>
+
+  <h3>Analyse requirements</h3>
+
+  <p>
+    Identify confirmed details, unclear wording and gaps.
+  </p>
+</div>
+
+<div className="step-card">
+  <div className="step-card-top">
+    <span className="step-card-number">03</span>
+    <span className="step-card-icon">✓</span>
+  </div>
+
+  <h3>Prepare your brief</h3>
+
+  <p>
+    Review, edit and download an organised project brief.
+  </p>
+</div>
+
+
+&#x20; \</div>
+
+\</div>
+
+{/\* ROUND 3 FEATURES \*/}
+
+\<section className="advanced-features">
+
+&#x20; \<div className="how-heading">
+&#x20;   \<span className="step-label">
+&#x20;     MORE THAN REQUIREMENT ANALYSIS
+&#x20;   \</span>
+
+
+<h2>Keep your projects on track.</h2>
+
+<p>
+  BriefReady supports your project beyond the initial brief,
+  helping you manage changes, clarify decisions and define completion.
+</p>
+
+
+&#x20; \</div>
+
+&#x20; \<div className="advanced-features-grid">
+
+<article className="advanced-feature-card">
+  <span className="advanced-feature-number">01</span>
+  <div className="advanced-feature-icon">↔</div>
+
+  <h3>Scope Change Detection</h3>
+
+  <p>
+    Compare updated client requests with the original brief.
+    Identify added, modified and removed requirements with supporting evidence.
+  </p>
+
+  <span className="feature-tag">Track project changes</span>
+</article>
+
+<article className="advanced-feature-card">
+  <span className="advanced-feature-number">02</span>
+  <div className="advanced-feature-icon">✉</div>
+
+  <h3>Client Response Integration</h3>
+
+  <p>
+    Enter client answers to clarification questions and
+    update the project brief using their responses.
+  </p>
+
+  <span className="feature-tag">Resolve uncertainties</span>
+</article>
+
+<article className="advanced-feature-card">
+  <span className="advanced-feature-number">03</span>
+  <div className="advanced-feature-icon">✓</div>
+
+  <h3>Acceptance Criteria</h3>
+
+  <p>
+    Generate measurable criteria for confirmed requirements
+    to help determine when project deliverables are complete.
+  </p>
+
+  <span className="feature-tag">Verify project completion</span>
+</article>
+
+
+&#x20; \</div>
+
+\</section>
+
+\</section> )}
+
+{/* REQUEST HISTORY */}
 
 {showHistory && (
 
-  <section className="request-history-section">
+ <section className="request-history-section history-page">
 
-    <div className="history-header">
-      <div>
-        <h2>Request History</h2>
-        <p>Access your previously generated project briefs.</p>
-      </div>
+<div className="history-header">
+  <div>
+    <h2>Request History</h2>
+    <p>Access your previously generated project briefs.</p>
+  </div>
 
-      <button
-        type="button"
-        onClick={() => setShowHistory(false)}
-      >
-        Close
-      </button>
-    </div>
+  <button
+    type="button"
+    onClick={() => setShowHistory(false)}
+  >
+    ← Back to Workspace
+  </button>
+</div>
 
-    {requestHistory.length === 0 ? (
+{requestHistory.length === 0 ? (
 
-      <p className="empty-history">
-        No saved requests yet. Your generated project briefs
-        will appear here.
-      </p>
+  <p className="empty-history">
+    No saved requests yet. Your generated project briefs
+    will appear here.
+  </p>
 
-    ) : (
+) : (
 
-      <div className="history-list">
+  <div className="history-list">
 
-        {requestHistory.map((item) => (
+    {requestHistory.map((item) => (
 
-          <article className="history-card" key={item.id}>
+      <article className="history-card" key={item.id}>
 
-            <div className="history-card-content">
+        <div className="history-card-content">
 
-              <h3>
-                {item.brief?.project_title || "Untitled Project"}
-              </h3>
+          <h3>
+            {item.brief?.project_title || "Untitled Project"}
+          </h3>
 
-              <p>
-                {item.request.length > 150
-                  ? `${item.request.slice(0, 150)}...`
-                  : item.request}
-              </p>
+          <p>
+            {item.request.length > 150
+              ? `${item.request.slice(0, 150)}...`
+              : item.request}
+          </p>
 
-              <small>
-                {new Date(item.createdAt).toLocaleString()}
-              </small>
+          <small>
+            {new Date(item.createdAt).toLocaleString()}
+          </small>
 
-            </div>
+        </div>
 
-            <div className="history-actions">
+        <div className="history-actions">
 
-              <button
-                type="button"
-                onClick={() => openHistoryItem(item)}
-              >
-                Open Brief
-              </button>
+          <button
+            type="button"
+            onClick={() => openHistoryItem(item)}
+          >
+            Open Brief
+          </button>
 
-              <button
-                type="button"
-                onClick={() => deleteHistoryItem(item.id)}
-              >
-                Delete
-              </button>
+          <button
+            type="button"
+            onClick={() => deleteHistoryItem(item.id)}
+          >
+            Delete
+          </button>
 
-            </div>
+        </div>
 
-          </article>
+      </article>
 
-        ))}
+    ))}
 
-      </div>
-
-    )}
-
-  </section>
+  </div>
 
 )}
 
 
-{/* HOW IT WORKS */}
+\</section>
 
-<div className="how-it-works">
+)}
 
-  <div className="how-heading">
-    <span className="step-label">SIMPLE WORKFLOW</span>
-
-    <h2>Clarity at every stage.</h2>
-
-    <p>
-      Three steps between a client message and a structured brief.
-    </p>
-  </div>
-
-  <div className="steps-grid">
-
-    <div className="step-card">
-      <div className="step-card-top">
-        <span className="step-card-number">01</span>
-        <span className="step-card-icon">↗</span>
-      </div>
-
-      <h3>Submit a request</h3>
-
-      <p>
-        Paste the client's message or project description.
-      </p>
-    </div>
-
-    <div className="step-card">
-      <div className="step-card-top">
-        <span className="step-card-number">02</span>
-        <span className="step-card-icon">⌕</span>
-      </div>
-
-      <h3>Analyse requirements</h3>
-
-      <p>
-        Identify confirmed details, unclear wording and gaps.
-      </p>
-    </div>
-
-    <div className="step-card">
-      <div className="step-card-top">
-        <span className="step-card-number">03</span>
-        <span className="step-card-icon">✓</span>
-      </div>
-
-      <h3>Prepare your brief</h3>
-
-      <p>
-        Review, edit and download an organised project brief.
-      </p>
-    </div>
-
-  </div>
-
-</div>
-
-{/* ROUND 3 FEATURES */}
-
-<section className="advanced-features">
-
-  <div className="how-heading">
-    <span className="step-label">
-      MORE THAN REQUIREMENT ANALYSIS
-    </span>
-
-    <h2>Keep your projects on track.</h2>
-
-    <p>
-      BriefReady supports your project beyond the initial brief,
-      helping you manage changes, clarify decisions and define completion.
-    </p>
-  </div>
-
-  <div className="advanced-features-grid">
-
-    <article className="advanced-feature-card">
-      <span className="advanced-feature-number">01</span>
-      <div className="advanced-feature-icon">↔</div>
-
-      <h3>Scope Change Detection</h3>
-
-      <p>
-        Compare updated client requests with the original brief.
-        Identify added, modified and removed requirements with supporting evidence.
-      </p>
-
-      <span className="feature-tag">Track project changes</span>
-    </article>
-
-    <article className="advanced-feature-card">
-      <span className="advanced-feature-number">02</span>
-      <div className="advanced-feature-icon">✉</div>
-
-      <h3>Client Response Integration</h3>
-
-      <p>
-        Enter client answers to clarification questions and
-        update the project brief using their responses.
-      </p>
-
-      <span className="feature-tag">Resolve uncertainties</span>
-    </article>
-
-    <article className="advanced-feature-card">
-      <span className="advanced-feature-number">03</span>
-      <div className="advanced-feature-icon">✓</div>
-
-      <h3>Acceptance Criteria</h3>
-
-      <p>
-        Generate measurable criteria for confirmed requirements
-        to help determine when project deliverables are complete.
-      </p>
-
-      <span className="feature-tag">Verify project completion</span>
-    </article>
-
-  </div>
-</section>
-</section>   
-        )}
-
-
-             
 
         {/* ========================================
             GENERATED ANALYSIS
@@ -2157,6 +2173,21 @@ You don't need to have all the answers yet. BriefReady will help identify what's
 )}
                 />
                 {/* CLIENT RESPONSE INTEGRATION */}
+                <details className="round3-feature-panel">
+                  <summary className="round3-feature-summary">
+  <div>
+    <span className="step-label">ROUND 3 FEATURE</span>
+    <h3>Client Response Integration</h3>
+    <p>
+      Submit client answers to resolve outstanding questions and update the brief.
+    </p>
+  </div>
+
+  <div className="round3-expand-cue">
+    <span>＋ Click to expand</span>
+    <span className="scope-toggle-icon">+</span>
+  </div>
+</summary>
 
 <div className="action-panel">
 
@@ -2222,7 +2253,24 @@ You don't need to have all the answers yet. BriefReady will help identify what's
   </div>
 
 )}
-{/* ACCEPTANCE CRITERIA GENERATION */}
+                </details>
+
+                {/* ACCEPTANCE CRITERIA GENERATION */}
+                <details className="round3-feature-panel">
+                  <summary className="round3-feature-summary">
+  <div>
+    <span className="step-label">ROUND 3 FEATURE</span>
+    <h3>Acceptance Criteria Generation</h3>
+    <p>
+      Generate measurable completion criteria for confirmed requirements.
+    </p>
+  </div>
+
+  <div className="round3-expand-cue">
+    <span>＋ Click to expand</span>
+    <span className="scope-toggle-icon">+</span>
+  </div>
+</summary>
 <div className="action-panel">
   <div>
     <span className="step-label">ROUND 3 FEATURE</span>
@@ -2275,6 +2323,7 @@ You don't need to have all the answers yet. BriefReady will help identify what's
     ))}
   </div>
 )}
+                </details>
 
 
                 {/* FINAL EXPORT PANEL */}
@@ -2379,19 +2428,35 @@ You don't need to have all the answers yet. BriefReady will help identify what's
 
 {activeStep === 3 && (
 
-  <section className="scope-change-section">
+  <details className="scope-change-panel">
 
-    <div className="scope-section-header">
-      <span className="step-label">ROUND 3 FEATURE</span>
+    <summary className="scope-change-summary">
+  <div>
+    <span className="step-label">ROUND 3 FEATURE</span>
+    <h2>Scope Change Detection</h2>
+    <p>
+      Compare updated client requests and review project scope changes.
+    </p>
+  </div>
 
-      <h2>Scope Change Detection</h2>
+  <div className="round3-expand-cue">
+    <span>＋ Click to expand</span>
+    <span className="scope-toggle-icon">+</span>
+  </div>
+</summary>
 
-      <p>
-        Compare an updated client request with your original
-        project brief to identify added, modified, removed,
-        and unchanged requirements.
-      </p>
-    </div>
+    <section className="scope-change-section">
+      <div className="scope-section-header">
+        <span className="step-label">ROUND 3 FEATURE</span>
+
+        <h2>Scope Change Detection</h2>
+
+        <p>
+          Compare an updated client request with your original
+          project brief to identify added, modified, removed,
+          and unchanged requirements.
+        </p>
+      </div>
 
 
     {/* UPDATED REQUEST INPUT */}
@@ -2817,121 +2882,205 @@ You don't need to have all the answers yet. BriefReady will help identify what's
 
 
         {/* REVIEWED SCOPE REPORT DISPLAY */}
+{/* REVIEWED SCOPE REPORT + SCOPE IMPACT ANALYSIS */}
 
-        {reviewedReport && (
+{(reviewedReport || impactAnalysis) && (
 
-          <section className="reviewed-scope-report">
+  <div className="scope-output-grid">
 
-            <h3>Reviewed Scope Report</h3>
+    {/* REVIEWED SCOPE REPORT */}
+
+    {reviewedReport && (
+
+      <details className="scope-output-card">
+
+        <summary className="scope-output-summary">
+
+          <div>
+            <span className="step-label">REVIEWED RESULT</span>
+
+            <h3>Generated Scope Change Report</h3>
 
             <p>
               Your corrected scope analysis, including your manual changes.
             </p>
+          </div>
 
-            <div className="reviewed-category">
-              <h4>
-                Added Requirements ({reviewedReport.reviewed_added.length})
-              </h4>
-              {renderReviewedItems(reviewedReport.reviewed_added)}
-            </div>
+          <div className="round3-expand-cue">
+            <span>＋ Click to expand</span>
+            <span className="scope-toggle-icon">+</span>
+          </div>
 
-            <div className="reviewed-category">
-              <h4>
-                Modified Requirements ({reviewedReport.reviewed_modified.length})
-              </h4>
-              {renderReviewedItems(reviewedReport.reviewed_modified)}
-            </div>
-
-            <div className="reviewed-category">
-              <h4>
-                Explicitly Removed ({reviewedReport.reviewed_explicitly_removed.length})
-              </h4>
-              {renderReviewedItems(reviewedReport.reviewed_explicitly_removed)}
-            </div>
-
-            <div className="reviewed-category">
-              <h4>
-                Unchanged Requirements ({reviewedReport.reviewed_unchanged.length})
-              </h4>
-              {renderReviewedItems(reviewedReport.reviewed_unchanged)}
-            </div>
-
-            <div className="reviewed-category rejected-category">
-              <h4>
-                Rejected AI Findings ({reviewedReport.rejected_findings.length})
-              </h4>
-              {renderReviewedItems(reviewedReport.rejected_findings)}
-            </div>
-
-          </section>
-
-        )}
+        </summary>
 
 
-        {/* SCOPE IMPACT ANALYSIS DISPLAY */}
+        <div className="scope-output-content">
 
-        {impactAnalysis && (
+          <div className="reviewed-category">
+            <h4>
+              Added Requirements ({reviewedReport.reviewed_added.length})
+            </h4>
 
-          <section className="scope-impact-section">
+            {renderReviewedItems(reviewedReport.reviewed_added)}
+          </div>
+
+
+          <div className="reviewed-category">
+            <h4>
+              Modified Requirements ({reviewedReport.reviewed_modified.length})
+            </h4>
+
+            {renderReviewedItems(reviewedReport.reviewed_modified)}
+          </div>
+
+
+          <div className="reviewed-category">
+            <h4>
+              Explicitly Removed (
+              {reviewedReport.reviewed_explicitly_removed.length}
+              )
+            </h4>
+
+            {renderReviewedItems(
+              reviewedReport.reviewed_explicitly_removed
+            )}
+          </div>
+
+
+          <div className="reviewed-category">
+            <h4>
+              Unchanged Requirements (
+              {reviewedReport.reviewed_unchanged.length}
+              )
+            </h4>
+
+            {renderReviewedItems(
+              reviewedReport.reviewed_unchanged
+            )}
+          </div>
+
+
+          <div className="reviewed-category rejected-category">
+            <h4>
+              Rejected AI Findings (
+              {reviewedReport.rejected_findings.length}
+              )
+            </h4>
+
+            {renderReviewedItems(
+              reviewedReport.rejected_findings
+            )}
+          </div>
+
+        </div>
+
+      </details>
+
+    )}
+
+
+    {/* SCOPE IMPACT ANALYSIS */}
+
+    {impactAnalysis && (
+
+      <details className="scope-output-card">
+
+        <summary className="scope-output-summary">
+
+          <div>
+            <span className="step-label">IMPACT ASSESSMENT</span>
 
             <h3>Scope Impact Analysis</h3>
 
             <p>
               Assessment of how the reviewed changes affect the project.
             </p>
+          </div>
 
-            {[
-              ["Budget", impactAnalysis.budget_impact],
-              ["Timeline", impactAnalysis.timeline_impact],
-              ["Complexity", impactAnalysis.complexity_impact],
-              ["Resources", impactAnalysis.resource_impact],
-            ].map(([title, impact]) => (
+          <div className="round3-expand-cue">
+            <span>＋ Click to expand</span>
+            <span className="scope-toggle-icon">+</span>
+          </div>
 
-              <article className="scope-impact-card" key={title}>
+        </summary>
 
-                <div className="scope-impact-heading">
 
-                  <h4>{title} Impact</h4>
+        <div className="scope-output-content">
 
-                  <span className={`impact-level ${impact.impact_level}`}>
-                    {impact.impact_level}
-                  </span>
+          {[
+            ["Budget", impactAnalysis.budget_impact],
+            ["Timeline", impactAnalysis.timeline_impact],
+            ["Complexity", impactAnalysis.complexity_impact],
+            ["Resources", impactAnalysis.resource_impact],
+          ].map(([title, impact]) => (
 
+            <article
+              className="scope-impact-card"
+              key={title}
+            >
+
+              <div className="scope-impact-heading">
+
+                <h4>{title} Impact</h4>
+
+                <span
+                  className={`impact-level ${impact.impact_level}`}
+                >
+                  {impact.impact_level}
+                </span>
+
+              </div>
+
+
+              <p>{impact.assessment}</p>
+
+
+              {impact.affected_changes?.length > 0 && (
+
+                <div>
+                  <strong>Affected Changes</strong>
+
+                  <ul>
+                    {impact.affected_changes.map(
+                      (change, index) => (
+                        <li key={index}>{change}</li>
+                      )
+                    )}
+                  </ul>
                 </div>
 
-                <p>{impact.assessment}</p>
+              )}
 
-                {impact.affected_changes?.length > 0 && (
-                  <div>
-                    <strong>Affected Changes</strong>
 
-                    <ul>
-                      {impact.affected_changes.map((change, index) => (
-                        <li key={index}>{change}</li>
-                      ))}
-                    </ul>
-                  </div>
-                )}
+              {impact.evidence?.length > 0 && (
 
-                {impact.evidence?.length > 0 && (
-                  <div>
-                    <strong>Evidence</strong>
+                <div>
+                  <strong>Evidence</strong>
 
-                    <ul>
-                      {impact.evidence.map((evidence, index) => (
+                  <ul>
+                    {impact.evidence.map(
+                      (evidence, index) => (
                         <li key={index}>{evidence}</li>
-                      ))}
-                    </ul>
-                  </div>
-                )}
+                      )
+                    )}
+                  </ul>
+                </div>
 
-              </article>
+              )}
 
-            ))}
+            </article>
 
-          </section>
+          ))}
 
-        )}
+        </div>
+
+      </details>
+
+    )}
+
+  </div>
+
+)}
         {/* UPDATED PROJECT BRIEF */}
 
 <section className="updated-brief-section">
@@ -3044,8 +3193,11 @@ You don't need to have all the answers yet. BriefReady will help identify what's
     )}
 
   
-                </section>
-      )}
+    </section>
+
+  </details>
+
+)}
 
         </section>
       )}

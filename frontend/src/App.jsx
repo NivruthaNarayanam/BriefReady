@@ -1238,7 +1238,7 @@ You don't need to have all the answers yet. BriefReady will help identify what's
               )}
 
             </div>
-           {/\* HOW IT WORKS \*/}
+           {/* HOW IT WORKS */}
 
 \<div className="how-it-works">
 
@@ -1302,7 +1302,7 @@ You don't need to have all the answers yet. BriefReady will help identify what's
 
 \</div>
 
-{/\* ROUND 3 FEATURES \*/}
+{/* ROUND 3 FEATURES */}
 
 \<section className="advanced-features">
 
